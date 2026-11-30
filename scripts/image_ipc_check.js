@@ -12,7 +12,7 @@ const source = fs.readFileSync(sourcePath, "utf8");
 const bootTail = '\ttry { $.Schedule(0.3, boot); } catch (e) {}\n})();';
 assert.strictEqual(source.split(bootTail).length, 2, "Cannot identify the boot tail");
 const instrumented = source.replace(bootTail,
-  '\tglobalThis.__imageIpcTest = { bus: bus, channel: channel, imageChannel: imageChannel, boot: boot };\n})();');
+  '\tglobalThis.__imageIpcTest = { bus: bus, channel: channel, imageChannel: imageChannel, boot: boot, scanAllSurfaces: scanAllSurfaces };\n})();');
 
 function crc32(bytes) {
   let crc = 0xffffffff;
@@ -85,7 +85,7 @@ class FakeServer {
         const op = query.get("op"), payload = JSON.parse(query.get("d") || "{}");
         const result = op === "health" ? { ok: true, provider: "offline-image-test" }
           : op === "settings" ? { ok: true, marker: payload.marker || "settings" }
-            : { ok: true, translation: payload.text || "推进中路，keep pushing 👋" };
+            : { ok: true, translation: this.options.translations?.[payload.text] || payload.text || "推进中路，keep pushing 👋" };
         job = { id, op, payload, result, starts: 0, rounds: 0 };
         this.jobs.set(id, job);
       }
@@ -163,7 +163,7 @@ function makeSurface(clock, server, options = {}, sharedHud) {
     return value;
   }
   const hud = sharedHud || panel("Panel", null, "HUD");
-  const contextPanel = panel("Panel", hud, options.scope === "bubble" ? "CitadelHudTopBarChat" : "CitadelChat");
+  const contextPanel = panel("Panel", hud, options.teamId || (options.scope === "bubble" ? "CitadelHudTopBarChat" : "CitadelChat"));
   contextPanel.visible = !options.closedChat;
   if (options.scope !== "bubble") panel("TextEntry", contextPanel, "ChatInput");
   else panel("Panel", contextPanel, "Messages");
@@ -179,7 +179,7 @@ function makeSurface(clock, server, options = {}, sharedHud) {
   vm.createContext(context); vm.runInContext(instrumented, context, { filename: sourcePath });
   const state = context.__imageIpcTest;
   state.channel.mode = "image";
-  return { state, hud, contextPanel, created, messages };
+  return { state, hud, contextPanel, created, messages, panel };
 }
 
 function send(surface, op, payload, timeout = 20) {
@@ -280,6 +280,55 @@ check("two script contexts have isolated request ids", () => {
   const clock = new Clock(), server = new FakeServer(clock), chat = makeSurface(clock, server, { serial: 1 }), bubble = makeSurface(clock, server, { serial: 2, scope: "bubble" }, chat.hud);
   const a = send(chat, "translate", { text: "chat-result" }), b = send(bubble, "translate", { text: "bubble-result" });
   clock.runUntil(() => a.done && b.done); assert.strictEqual(a.value.translation, "chat-result"); assert.strictEqual(b.value.translation, "bubble-result"); assert.strictEqual(server.jobs.size, 2);
+});
+check("chat and both teams' overhead bubbles render their own translations", () => {
+  const translations = { "go left": "走左路", "hold mid": "守中路" };
+  for (const teamOrder of [["Team1Chat", "Team2Chat"], ["Team2Chat", "Team1Chat"]]) {
+    const clock = new Clock();
+    const server = new FakeServer(clock, { translations });
+    const chat = makeSurface(clock, server);
+    const chatList = chat.panel("Panel", chat.contextPanel, "ChatMessages");
+    const chatRow = chat.panel("Panel", chatList, "");
+    chatRow.AddClass("ChatMessage");
+    const contents = chat.panel("Panel", chatRow, "MessageContents");
+    const body = chat.panel("Panel", contents, "");
+    body.AddClass("Text");
+    const chatText = chat.panel("Label", body, "");
+    chatText.text = "go left";
+    chat.state.scanAllSurfaces();
+
+    const bubbles = teamOrder.map((teamId, index) => {
+      const surface = makeSurface(clock, server, { serial: index + 2, scope: "bubble", teamId }, chat.hud);
+      const list = surface.contextPanel.FindChildTraverse("Messages");
+      const row = surface.panel("Panel", list, "");
+      row.AddClass("ChatMessage");
+      const box = surface.panel("Panel", row, "MessageContents");
+      const bubble = surface.panel("Panel", box, "");
+      bubble.AddClass("ChatBubble");
+      const original = teamId === "Team1Chat" ? "go left" : "hold mid";
+      surface.panel("Label", bubble, "MessageText").text = original;
+      surface.state.scanAllSurfaces();
+      return { teamId, surface, box, original };
+    });
+
+    clock.advance(6);
+    assert.strictEqual(chatText.text, "go left | 走左路");
+    for (const { teamId, box, original } of bubbles) {
+      const labels = box.FindChildrenWithClassTraverse("DLChatTranslation");
+      const failures = box.FindChildrenWithClassTraverse("DLChatFailed");
+      assert.deepStrictEqual(failures.map(label => label.text), [], teamId + " displayed a translation failure");
+      assert.deepStrictEqual(labels.map(label => label.text), [translations[original]], teamId);
+    }
+
+    // Rebuilding one team's layout must leave the other team's live controls alone.
+    const [first, other] = bubbles;
+    const rebuilt = makeSurface(clock, server, { serial: 4, scope: "bubble", teamId: first.teamId }, chat.hud);
+    rebuilt.state.imageChannel.ensureHost();
+    assert.strictEqual(rebuilt.state.imageChannel.host, first.surface.state.imageChannel.host);
+    assert(!first.surface.state.imageChannel.ownsHost());
+    assert(other.surface.state.imageChannel.ownsHost());
+    assert(chat.state.imageChannel.ownsHost());
+  }
 });
 check("closed chat uses a visible ancestor", () => {
   const clock = new Clock(), server = new FakeServer(clock), surface = makeSurface(clock, server, { closedChat: true });

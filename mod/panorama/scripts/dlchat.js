@@ -1803,12 +1803,16 @@
 		ensureHost: function () {
 			if (isValid(this.host)) return;
 			var root = $.GetContextPanel(), parent = root;
+			var scope = isValid(root.FindChildTraverse("ChatInput")) ? "chat" : "topbar";
 			for (var depth = 0; depth < 16; depth++) {
+				// 对局 HUD 给两个队伍分别创建气泡布局；每队只复用自己的面板。
+				if (scope === "topbar" && (parent.id === "Team1Chat" || parent.id === "Team2Chat")) {
+					scope = parent.id;
+				}
 				var next = call0(parent, "GetParent");
 				if (!isValid(next) || next === parent) break;
 				parent = next;
 			}
-			var scope = isValid(root.FindChildTraverse("ChatInput")) ? "chat" : "topbar";
 			// Reuse a fixed host when the same layout is rebuilt; old callbacks check its owner token.
 			var hostId = "DLChatImageHost_" + scope;
 			var host = parent.FindChildTraverse(hostId);

@@ -51,6 +51,17 @@ class PostprocessTest(unittest.TestCase):
 
     def test_rejects_refusal(self):
         self.assertEqual(self._clean("抱歉，我无法完成这个翻译"), "")
+        self.assertEqual(self._clean("无法提供译文"), "")
+        self.assertEqual(self._clean("I'm sorry, but I can't translate that.", "zh->en"), "")
+
+    def test_keeps_player_apologies_and_inability(self):
+        for text, direction in (
+            ("我去 抱歉我太菜了", "en->zh"),
+            ("对不起，我现在不能去中路", "en->zh"),
+            ("I'm sorry, I cannot defend mid alone", "zh->en"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self._clean(text, direction), text)
 
     def test_rejects_untranslated_english(self):
         # 英->中方向输出还是纯英文长句 -> 当成失败（触发重试）

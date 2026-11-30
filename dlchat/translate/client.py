@@ -106,8 +106,15 @@ _PREFIX_RE = re.compile(
     re.I,
 )
 _QUOTE_CHARS = "\"'“”‘’「」『』"
-# 拒绝/道歉之类的失败输出
-_REFUSAL_RE = re.compile(r"(抱歉|对不起|无法|不能|作为(一个)?(AI|人工智能)|I cannot|I'm sorry|as an AI)", re.I)
+# 玩家也会道歉或说自己做不到。只过滤模型自述和明确拒绝翻译、处理请求的回复。
+_REFUSAL_RE = re.compile(
+    r"作为(?:一个|一名)?(?:AI|人工智能|语言模型)|\bas an? (?:AI|language model)\b"
+    r"|(?:无法|不能|没法)(?:为[你您]|帮[你您])?(?:提供|完成|进行|继续|处理|满足|执行)?"
+    r"(?:这[个段项句话份]?|[该此]|[你您]的)?(?:翻译|译文|请求)"
+    r"|\bI (?:cannot|can['’]t|am unable to) (?:translate\b|provide (?:a |the )?translation\b"
+    r"|(?:help|assist|comply) with (?:that\b|(?:this|your|the) request\b))",
+    re.I,
+)
 
 
 class ChatTranslator:
@@ -395,8 +402,8 @@ class ChatTranslator:
             text = self.glossary.restore(text, stash)
         if not text:
             return ""
-        if _REFUSAL_RE.search(text) and len(text) > 8:
-            logger.warning("疑似拒绝/道歉输出，丢弃: %r", text[:60])
+        if _REFUSAL_RE.search(text):
+            logger.warning("疑似模型拒绝翻译，丢弃: %r", text[:60])
             return ""
         # 英/俄 -> 中：整句没有一个汉字，多半是复读原文或输出拼音
         # -> 当失败处理（会触发重试）。俄语方向尤其重要：西里尔字母被原样
