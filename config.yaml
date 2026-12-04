@@ -7,10 +7,9 @@
 #    2026-09-20 删除，这些键现役链路一个字都不读（留着只会让人以为改了有用）。
 #
 # 玩家真正会改的东西在哪：
-#   · API Key / 翻译来源 / 模型 / 收发的开关   → 游戏内聊天框输入 /tongyi 打开面板
-#   · API Key 也可以在这里配一次（浏览器）    → http://localhost:8791/settings
-#   · 翻译参数（超时、上下文轮数、术语表…）   → 游戏内面板
-#     注意：面板里改的值存进 %APPDATA%\deadlock-tongyi\settings.json，
+#   · API Key / 服务商 / 模型 / 气泡样式 / 全量参数 → 浏览器配置工作台 http://localhost:8791/settings
+#   · 游戏内快捷开关 / 重译 / 最近译文            → 按 Tab 鼠标点击聊天框右侧「通译」按钮
+#     注意：网页里保存的值存进 %APPDATA%\deadlock-tongyi\settings.json，
 #     它**优先级高于本文件的 translate 段**（所以本文件改了 timeout 之类可能没反应，
 #     见 dlchat/settings.py 的 load_settings）。
 

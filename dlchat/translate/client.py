@@ -167,7 +167,10 @@ class ChatTranslator:
         # 俚语替换后整句已经没有拉丁字母（ty / b b b / gg / thx 这类）：
         # 该翻的都在词典里翻好了，直接返回，省一次模型调用，
         # 也避免模型把替换后的"谢谢"又翻成"没事"这种莫名其妙的结果。
-        if direction == "en->zh" and not _LATIN_RE.search(prepared):
+        # ⚠ 仅对英文源语言生效：俄/日/韩/希/泰等非拉丁文字本来就没有拉丁字母，
+        # 不加 source_lang 判断会把整句外语原文原封不动当"直译结果"吐回去！
+        if (direction == "en->zh" and (source_lang or "en").lower().startswith("en")
+                and not _LATIN_RE.search(prepared)):
             done = re.sub(r"\s{2,}", " ", self.glossary.restore(prepared, stash)).strip()
             if done:
                 logger.debug("整句由词典直译: %r -> %r", text, done)

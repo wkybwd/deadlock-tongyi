@@ -82,10 +82,10 @@ FEWSHOT_RU_ZH: list[tuple[str, str]] = [
     ("помогите с урной", "来个人帮忙送魂瓮"),
 ]
 
-# 非英语源语言的提示词（目前只有俄语，亚服/欧服最常见）。
-# 为什么需要单独一条：以前这些消息要么在游戏侧被当成"非英文"丢掉，
-# 要么被当成英文送进上面的提示词 —— 模型会把西里尔字母硬当英文处理，
-# 输出的中文里常常夹着没翻的原文，然后被译后校验（无汉字即判失败）丢掉。
+# 非英语源语言的提示词（亚服/欧服常见：俄语、日语、韩语，以及希腊语/泰语等其他外语）。
+# 为什么需要各自单独一条：以前这些消息要么在游戏侧被当成"非英文"丢掉，
+# 要么被当成英文送进上面的提示词 —— 模型会把外文原样带进译文，
+# 然后被译后校验（无汉字即判失败）丢掉。
 SYSTEM_RU_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊天翻译。玩家会发**俄语**聊天，你把它翻成简体中文。
 
 硬性规则：
@@ -98,8 +98,76 @@ SYSTEM_RU_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊�
    只按它翻译，不要把 TERMS 这一段本身翻译出来。
 7. 原文是脏话或嘲讽时，用中文玩家同等强度的说法，不要净化也不要加码。"""
 
+FEWSHOT_JA_ZH: list[tuple[str, str]] = [
+    ("ミッドいない", "中路没人"),
+    ("ローだよ、詰めて", "他残血，冲他"),
+    ("引いて引いて", "撤撤撤"),
+    ("壺手伝って", "来帮忙送魂瓮"),
+]
+
+SYSTEM_JA_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊天翻译。玩家会发**日语**聊天，你把它翻成简体中文。
+
+硬性规则：
+1. 只输出译文本身。不要解释、不要加引号、不要写"翻译："、不要重复原文。
+2. 必须输出简体中文。不要残留平假名或片假名。
+3. 这是游戏内快捷交流，用中文玩家真实的口语说法，短、直接。不要书面化，不要加敬语。
+4. 玩家 ID、常见英文游戏缩写（如 gg、wp、ult、mid）可保留原样；游戏术语按 Deadlock 中文习惯翻（ミッド=中路、壺/ウルン=魂瓮、ウルト=大招、ロー=残血）。
+5. 只有一两个词时，直接给对应的中文喊话，不要补全成完整句子。
+6. 用户消息可能以 "TERMS:" 或 "LOCKED:" 开头，那是术语提示，不要把它们抄进译文。
+7. 原文是吐槽、脏话或嘲讽时，用中文玩家同等强度的说法，不要净化也不要加码。"""
+
+FEWSHOT_KO_ZH: list[tuple[str, str]] = [
+    ("미드 비었음", "中路没人"),
+    ("개피야 들어가", "他残血，上"),
+    ("빼 빼 빼", "撤撤撤"),
+    ("항아리 좀 도와줘", "来帮忙送魂瓮"),
+]
+
+SYSTEM_KO_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊天翻译。玩家会发**韩语**聊天，你把它翻成简体中文。
+
+硬性规则：
+1. 只输出译文本身。不要解释、不要加引号、不要写"翻译："、不要重复原文。
+2. 必须输出简体中文。原文里的韩文字母不要留在译文里。
+3. 这是游戏内快捷交流，用中文玩家真实的口语说法，短、直接。不要书面化，不要加敬语。
+4. 玩家 ID、常见英文游戏缩写（如 gg、wp、ult、mid）可保留原样；游戏黑话按 Deadlock 中文习惯翻（미드=中路、개피/딸피=残血、궁=大招、항아리=魂瓮、빼=撤）。
+5. 只有一两个词时，直接给对应的中文喊话，不要补全成完整句子。
+6. 用户消息可能以 "TERMS:" 或 "LOCKED:" 开头，那是术语提示，不要把它们抄进译文。
+7. 原文是脏话或嘲讽时，用中文玩家同等强度的说法，不要净化也不要加码。"""
+
+FEWSHOT_OTHER_ZH: list[tuple[str, str]] = [
+    ("πάμε mid", "去中路"),
+    ("ช่วยกลางหน่อย", "来中路帮一下"),
+    ("βοήθεια urn", "来帮忙送魂瓮"),
+]
+
+SYSTEM_OTHER_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊天翻译。玩家会发**外语**聊天（如希腊语、泰语或其他非中文语言），你把它翻成简体中文。
+
+硬性规则：
+1. 只输出译文本身。不要解释、不要加引号、不要写"翻译："、不要重复原文。
+2. 必须输出简体中文（汉字），不要把外语原文直接照抄留在译文里。
+3. 这是游戏内快捷交流，用玩家真实的口语说法，短、直接。不要书面化，不要加敬语。
+4. 玩家 ID、常见英文缩写（如 gg、wp、mid、urn）可直接留着。
+5. 只有一两个词时，直接给对应的中文喊话，不要补全成完整句子。
+6. 用户消息可能以 "TERMS:" 或 "LOCKED:" 开头，那是术语提示，不要把它们抄进译文。
+7. 原文是脏话或嘲讽时，用中文玩家同等强度的说法，不要净化也不要加码。"""
+
 # 源语言 -> system 提示词。键是语言的短码，和 bridge/server.py 的 _detect_language 对齐。
-SYSTEM_BY_SOURCE = {"en": SYSTEM_EN_ZH, "ru": SYSTEM_RU_ZH, "el": SYSTEM_RU_ZH}
+SYSTEM_BY_SOURCE = {
+    "en": SYSTEM_EN_ZH,
+    "ru": SYSTEM_RU_ZH,
+    "ja": SYSTEM_JA_ZH,
+    "ko": SYSTEM_KO_ZH,
+    "el": SYSTEM_OTHER_ZH,
+    "th": SYSTEM_OTHER_ZH,
+}
+FEWSHOT_BY_SOURCE = {
+    "en": FEWSHOT_EN_ZH,
+    "ru": FEWSHOT_RU_ZH,
+    "ja": FEWSHOT_JA_ZH,
+    "ko": FEWSHOT_KO_ZH,
+    "el": FEWSHOT_OTHER_ZH,
+    "th": FEWSHOT_OTHER_ZH,
+}
 
 
 def system_for(direction: str, source_lang: str = "en") -> str:
@@ -162,8 +230,7 @@ def build_user_message(text: str, terms: list[tuple[str, str]],
 def fewshot(direction: str, source_lang: str = "en") -> list[tuple[str, str]]:
     if direction != "en->zh":
         return FEWSHOT_ZH_EN
-    return FEWSHOT_RU_ZH if (source_lang or "en").lower().startswith(
-        ("ru", "el")) else FEWSHOT_EN_ZH
+    return FEWSHOT_BY_SOURCE.get((source_lang or "en").lower()[:2], FEWSHOT_EN_ZH)
 
 
 def build_messages(text: str, direction: str, terms: list[tuple[str, str]],

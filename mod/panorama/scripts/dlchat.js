@@ -36,9 +36,6 @@
 	var INPUT_SCAN_SECONDS = 0.1;      // 输入框扫描间隔
 	var STATUS_HOLD_SECONDS = 5;       // 状态提示停留（秒）
 	var SENT_MEMORY_SECONDS = 45;      // 记住自己刚发出去的英文，别把它又翻回中文
-	// 模型列表最多预留几行面板。Panorama 的 DeleteAsync 不生效，列表变短时只能把
-	// 多出来的旧行挡住，所以需要一个固定的行数上限（本地 Ollama 一般也就几个模型）。
-	var MAX_MODEL_ROWS = 12;
 	// 同一行翻译失败后最多自动重试几次（桥不通时避免同一句反复占队列）
 	var MAX_ROW_RETRY = 2;
 	// ---- 别人发来的消息（英→中）的"翻译中"提示 --------------------------------
@@ -65,11 +62,13 @@
 	var TRIGGER = "   ";               // 触发转换：连按三下空格（设置里可切成两下）
 	var CJK_RE = /[\u3400-\u9fbf\uf900-\ufaff\uff00-\uffef]/;
 	var ASCII_LETTER_RE = /[A-Za-z]/;
-	// 西里尔/希腊字母：Deadlock 的亚服/欧服混排语言里俄语很常见（社区调研里
-	// 有整屋子俄语玩家的吐槽帖）。以前这种消息被 looksEnglish 判成"非英文"
-	// 直接丢掉 —— 玩家看到的是"这条消息永远不翻"，属于静默失败。
+	// 亚服/欧服常见非拉丁语系：日语假名、韩语谚文、俄语西里尔、希腊语、泰语。
+	// ⚠ 假名与谚文必须在纯汉字之前判断：含汉字的日文（如「中路助けて」）不能被误判成中文。
+	var KANA_RE = /[\u3040-\u30ff\u31f0-\u31ff]/;
+	var HANGUL_RE = /[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/;
 	var CYRILLIC_RE = /[\u0400-\u04ff]/;
 	var GREEK_RE = /[\u0370-\u03ff]/;
+	var THAI_RE = /[\u0e00-\u0e7f]/;
 	// 为什么留这条：Panorama 脚本没法直接看 console，出问题时只能靠"把日志推到桥"。
 	// 但**每一条日志都是一次串行往返**（通道是单槽的：一次页面导航 + title 轮询），
 	// 一条消息翻译成功能产生 2 条日志 ⇒ 3 条消息 ≈ 6 次导航，通道开销直接翻倍。
@@ -98,7 +97,7 @@
 		return {
 			recv: res.recv, send: res.send, disp: res.disp, out: res.out,
 			hover: res.hover, trig: res.trig, keep: res.keep, gloss: res.gloss,
-			prv: res.prv, sep: res.sep, model: res.model, ctx: res.ctx,
+			prv: res.prv, sep: res.sep, bt: res.bt, model: res.model, ctx: res.ctx,
 			// 下面这些在响应被裁剪时会缺席，读的时候一律带默认值
 			persisted: res.persisted, req: res.req, hit: res.hit,
 			latIn: res.latIn, latOut: res.latOut, vram: res.vram,
@@ -418,15 +417,27 @@
 		return readText(panel);
 	}
 
-	function looksChinese(s) { return CJK_RE.test(s); }
-
-	function looksEnglish(s) { return !CJK_RE.test(s) && ASCII_LETTER_RE.test(s); }
-
-	// 别的语言的字面（主要是俄语，亚服/欧服混排很常见）。
-	// 返回一个给桥看的语言提示：桥按它选提示词，而不是把俄语当英文翻。
-	function looksSlavic(s) {
-		return CYRILLIC_RE.test(s) ? "ru" : (GREEK_RE.test(s) ? "el" : "");
+	function looksChinese(s) {
+		return CJK_RE.test(s) && !KANA_RE.test(s) && !HANGUL_RE.test(s);
 	}
+
+	function looksEnglish(s) {
+		return !CJK_RE.test(s) && !KANA_RE.test(s) && !HANGUL_RE.test(s) && ASCII_LETTER_RE.test(s);
+	}
+
+	// 非英语外语字面识别（日/韩/俄/希/泰），返回给桥选提示词用的语言短码。
+	// 日文假名与韩文谚文必须在纯汉字之前识别，否则含汉字日文会被当成中文跳过。
+	function looksForeign(s) {
+		if (KANA_RE.test(s)) return "ja";
+		if (HANGUL_RE.test(s)) return "ko";
+		if (CYRILLIC_RE.test(s)) return "ru";
+		if (GREEK_RE.test(s)) return "el";
+		if (THAI_RE.test(s)) return "th";
+		return "";
+	}
+
+	// 兼容旧内部命名
+	function looksSlavic(s) { return looksForeign(s); }
 
 	// ---------------------------------------------------------------- 通道探测
 	// 两条通道，优先直连：
@@ -461,6 +472,8 @@
 			displayMode: "bilingual",
 			outgoingMode: "bilingual",
 			separator: " | ",
+			bubbleTheme: "noir",
+			bubbleFontSize: 14,
 			showOriginal: true,
 			receiveEnabled: true,
 			sendEnabled: true,
@@ -468,21 +481,138 @@
 		}
 	};
 
-	// 双语模式下中英之间拼什么。
-	// 优先用面板里选的（保存后立刻生效，不用等桥回话）；没读过设置就用桥下发的。
+	// 头顶气泡 3 套 Deadlock 视觉预设（正常 / 翻译中 / 失败三态）与现代中文字体栈
+	var BUBBLE_FONT_FAMILY = "\"Noto Sans SC\", \"HarmonyOS Sans SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif";
+	var BUBBLE_THEMES = {
+		noir: {
+			normal: {
+				bg: "rgba(20, 18, 16, 0.91)", color: "#f3ebdc",
+				border: "1px solid rgba(214, 180, 114, 0.28)", borderLeft: "3px solid #d6b472",
+				radius: "2px 6px 6px 6px", shadow: "0px 1px 1px rgba(0, 0, 0, 0.75)"
+			},
+			pending: {
+				bg: "rgba(20, 18, 16, 0.72)", color: "#bfb5a4",
+				border: "1px solid rgba(214, 180, 114, 0.18)", borderLeft: "3px solid rgba(214, 180, 114, 0.45)",
+				radius: "2px 6px 6px 6px", shadow: "0px 1px 1px rgba(0, 0, 0, 0.55)"
+			},
+			failed: {
+				bg: "rgba(44, 21, 18, 0.92)", color: "#f5bfb2",
+				border: "1px solid rgba(224, 108, 92, 0.35)", borderLeft: "3px solid #e06c5c",
+				radius: "2px 6px 6px 6px", shadow: "0px 1px 1px rgba(0, 0, 0, 0.70)"
+			}
+		},
+		soul: {
+			normal: {
+				bg: "rgba(16, 22, 20, 0.90)", color: "#eaf4f0",
+				border: "1px solid rgba(90, 200, 168, 0.28)", borderLeft: "3px solid #5ac8a8",
+				radius: "2px 6px 6px 6px", shadow: "0px 1px 1px rgba(0, 0, 0, 0.75)"
+			},
+			pending: {
+				bg: "rgba(16, 22, 20, 0.70)", color: "#a4c2b8",
+				border: "1px solid rgba(90, 200, 168, 0.18)", borderLeft: "3px solid rgba(90, 200, 168, 0.45)",
+				radius: "2px 6px 6px 6px", shadow: "0px 1px 1px rgba(0, 0, 0, 0.55)"
+			},
+			failed: {
+				bg: "rgba(44, 21, 18, 0.92)", color: "#f5bfb2",
+				border: "1px solid rgba(224, 108, 92, 0.35)", borderLeft: "3px solid #e06c5c",
+				radius: "2px 6px 6px 6px", shadow: "0px 1px 1px rgba(0, 0, 0, 0.70)"
+			}
+		},
+		parchment: {
+			normal: {
+				bg: "rgba(229, 219, 200, 0.95)", color: "#1a1714",
+				border: "1px solid rgba(90, 74, 48, 0.28)", borderLeft: "3px solid #a8823c",
+				radius: "2px 5px 5px 5px", shadow: "none"
+			},
+			pending: {
+				bg: "rgba(229, 219, 200, 0.72)", color: "#5e564a",
+				border: "1px solid rgba(90, 74, 48, 0.18)", borderLeft: "3px solid rgba(168, 130, 60, 0.45)",
+				radius: "2px 5px 5px 5px", shadow: "none"
+			},
+			failed: {
+				bg: "rgba(246, 224, 218, 0.95)", color: "#7a241b",
+				border: "1px solid rgba(186, 72, 58, 0.35)", borderLeft: "3px solid #c44a3b",
+				radius: "2px 5px 5px 5px", shadow: "none"
+			}
+		}
+	};
+	var BUBBLE_CODE_TO_THEME = { n: "noir", s: "soul", p: "parchment" };
+	var BUBBLE_THEME_TO_CODE = { noir: "n", soul: "s", parchment: "p" };
+
+	function decodeBubbleCode(raw) {
+		var s = String(raw || "").replace(/^\s+|\s+$/g, "").toLowerCase();
+		if (!s) return null;
+		var theme = BUBBLE_THEMES[s] ? s : (BUBBLE_CODE_TO_THEME[s.charAt(0)] || null);
+		var size = null;
+		if (s.length === 2 && "3456".indexOf(s.charAt(1)) !== -1) {
+			size = 10 + Number(s.charAt(1));
+		}
+		return (theme || size) ? { theme: theme, size: size } : null;
+	}
+
+	function encodeBubbleCode(theme, size) {
+		var code = BUBBLE_THEME_TO_CODE[theme] || "n";
+		var n = Number(size) || 14;
+		if (n < 13) n = 13;
+		if (n > 16) n = 16;
+		return code + String(n - 10);
+	}
+
+	function activeBubbleStyle() {
+		var theme = channel.hints.bubbleTheme || "noir";
+		if (!BUBBLE_THEMES[theme]) theme = "noir";
+		var size = Number(channel.hints.bubbleFontSize || 14);
+		if (size < 13 || size > 16) size = 14;
+		return { theme: theme, size: size };
+	}
+
+	// 双语模式下中英之间拼什么（统一由桥通过 health / translate / settings 下发）。
 	function separatorText() {
-		var local = ui.local && ui.local.separator;
-		if (local && ui.SEP_TEXT[local]) return ui.SEP_TEXT[local];
 		var s = channel.hints.separator;
 		return (typeof s === "string" && s) ? s : " | ";
 	}
 
-	// 译文显示方式。**和 separatorText 同样的优先级**：游戏内设置面板上选的先算数，
-	// 免得"刚在面板里切了显示方式、译文却还是老样子"（要等桥下一轮响应才生效）。
+	// 译文显示方式（统一跟随网页设置页经桥下发的最新值）。
 	function displayMode() {
-		var local = ui.local && ui.local.display_mode;
-		if (local) return local;
 		return channel.hints.displayMode || "bilingual";
+	}
+
+	// 把桥响应里附带的渲染提示落进 channel.hints，并在气泡样式变更时立刻重绘可见气泡。
+	// health 每 15s 心跳也会带这些字段：玩家在浏览器工作台点保存后无需重启或手刷即刻同步。
+	function applyHints(result) {
+		if (!result || typeof result !== "object") return false;
+		var bubbleChanged = false;
+		if (result.displayMode) channel.hints.displayMode = result.displayMode;
+		if (result.outgoingMode) channel.hints.outgoingMode = result.outgoingMode;
+		if (typeof result.showOriginal === "boolean") {
+			channel.hints.showOriginal = result.showOriginal;
+		}
+		if (typeof result.receiveEnabled === "boolean") {
+			channel.hints.receiveEnabled = result.receiveEnabled;
+			if (ui.local) ui.local.receive_enabled = result.receiveEnabled;
+		}
+		if (typeof result.sendEnabled === "boolean") {
+			channel.hints.sendEnabled = result.sendEnabled;
+			if (ui.local) ui.local.send_enabled = result.sendEnabled;
+		}
+		if (result.trigger) channel.hints.trigger = result.trigger;
+		if (typeof result.separator === "string" && result.separator) {
+			channel.hints.separator = result.separator;
+		}
+		if (typeof result.bt === "string" && result.bt) {
+			var btHint = decodeBubbleCode(result.bt);
+			if (btHint && btHint.theme && btHint.theme !== channel.hints.bubbleTheme) {
+				channel.hints.bubbleTheme = btHint.theme;
+				bubbleChanged = true;
+			}
+			if (btHint && btHint.size && btHint.size !== channel.hints.bubbleFontSize) {
+				channel.hints.bubbleFontSize = btHint.size;
+				bubbleChanged = true;
+			}
+		}
+		if (bubbleChanged) restyleVisibleBubbles();
+		if (ui.open) ui.render();
+		return bubbleChanged;
 	}
 
 	// 运行时能力报告：探测结果都塞进这一行，方便一眼定位
@@ -615,71 +745,25 @@
 		}
 	}
 
-	// ---------------------------------------------------------------- 设置面板
-	// 交互全部本地完成：打开时读一次、保存时写一次，中间不逐键走网络。
-	// 布局里的 onactivate="DLChatXxx()" 需要全局函数，所以最后用 globalThis 导出。
+	// ---------------------------------------------------------------- 对局应急控制卡
+	// 全部详细配置已收口至浏览器工作台 http://localhost:8791/settings，
+	// 游戏内仅保留收/发快捷总开关（点击即刻写回桥）、重译最近、最近译文、试翻与诊断状态。
 	var ui = {
 		open: false,
-		dirty: false,
-		local: null,            // 本地编辑中的设置
-		models: [],
-		modelBtns: [],      // [{name, btn}] 模型下拉项（只建一次，绝不重建）
-		listOpen: false,    // 模型下拉是否展开
-		remote: null,           // 上一次从桥读回来的完整视图
-		keySet: true,           // 云端来源的密钥是否配好（没配就在面板上点出来）
+		local: null,            // 从桥同步的只读快照 + 两个即时开关
+		remote: null,           // 上一次从桥读回来的 compact 视图
+		keySet: true,           // 云端来源的密钥是否配好
 
-		// 翻译来源：单字母码由桥定义（l=本地 Ollama / d=DeepSeek 云端 / o=其他兼容端点）。
-		// 用一个字是因为 compact 响应要经 HTML 文档标题传回游戏，长度是硬约束。
 		PROVIDER: {
 			byCode: { l: "local", d: "deepseek", o: "openai" },
 			byName: { local: "l", deepseek: "d", openai: "o" },
-			order: ["local", "deepseek"],
-			label: { local: "本地 Ollama", deepseek: "DeepSeek 云端", openai: "其他端点" },
-			short: { local: "本地", deepseek: "DeepSeek", openai: "其他" }
+			label: { local: "本地 Ollama", deepseek: "DeepSeek 云端", openai: "自定义端点" },
+			short: { local: "本地", deepseek: "DeepSeek", openai: "自定义" }
 		},
 
-		CYCLE: {
-			display_mode: ["replace", "bilingual"],
-			// 发出去的消息：只发英文 / 中英都发
-			outgoing_mode: ["english_only", "bilingual"],
-			// 双语模式下中英之间拼什么。三种都给出来，因为"竖线在游戏字体里
-			// 渲染成什么样"只能进游戏才看得出来 —— 一眼不对就换下一个。
-			separator: ["pipe", "full", "space"],
-			// Ctrl+Enter 需要 TextEntry 的键盘事件，这条通道还没验证过，
-			// 先只暴露两种空格触发 —— 不给用户摆一个按了没反应的选项。
-			trigger: ["triple_space", "double_space"],
-			keep_alive: ["5m", "30m", "60m", "-1"],
-			// 上下文轮数：短句消歧用（"on him"/"no" 这类没有上句就没法翻），
-			// 但轮数越多 token 成本越高、也越容易把上一句的主语带进来。
-			// 只给 0/1/2 三档：再多对聊天翻译没有收益。
-			context_rounds: [0, 1, 2],
-			// 只放已验证能用的两条：本地 Ollama / DeepSeek 云端
-			provider: ["local", "deepseek"]
-		},
-		LABEL: {
-			// 聊天窗的「双语」= 中文拼在正文里（英文 | 中文），不是另起一行 —— 文案跟着改，
-			// 免得设置面板上写的东西和游戏里看到的不一样。
-			display_mode: { replace: "只显示中文", bilingual: "英文 | 中文" },
-			outgoing_mode: { english_only: "只发英文", bilingual: "中英都发" },
-			// 标签直接显示拼出来的效果，一眼能看出选的是哪种
-			separator: { pipe: "中文 | 英文", full: "中文 ｜ 英文",
-				space: "中文  英文" },
-			trigger: { triple_space: "三下空格", double_space: "两下空格",
-				ctrl_enter: "Ctrl+Enter" },
-			keep_alive: { "5m": "5 分钟", "30m": "30 分钟", "60m": "60 分钟",
-				"-1": "常驻不卸载" },
-			// 数字键在对象里会变成字符串，两种写法都查一下
-			context_rounds: { "0": "不带上文", "1": "带 1 轮（推荐）", "2": "带 2 轮" }
-		},
+		SEP_TEXT: { pipe: " | ", full: " ｜ ", dot: " · ", arrow: " › ", space: "  " },
+		SEP_NAME: { p: "pipe", f: "full", d: "dot", a: "arrow", s: "space" },
 
-		// 选项名 -> 真正拼进输入框的字符串（和桥的 SEPARATOR_TEXT 对齐）
-		SEP_TEXT: { pipe: " | ", full: " ｜ ", space: "  " },
-		// 桥传回来的是单字母码（p/f/s），这里转回选项名
-		SEP_NAME: { p: "pipe", f: "full", s: "space" },
-
-		// 当前面板上选中的来源。读设置还没回来时用**默认来源**（= DeepSeek 云端，
-		// 和 config.yaml / settings.py 里的默认值保持一致）：以前这里写死 "local"，
-		// 面板刚打开、响应还没到的那一瞬间会显示"本地 Ollama"，和实际默认不符。
 		providerName: function () {
 			return (this.local && this.local.provider) || "deepseek";
 		},
@@ -701,212 +785,86 @@
 			if (el) writeText(el, text);
 		},
 
-		// 取模型列表（单独一次请求，避免把设置响应撑大）。
-		// force=true 用于切换来源：列表是按来源拿的，不强制重取就会一直显示上一个
-		// 来源的模型名 —— 云端来源配着本地模型名，选了必然报错。
-		loadModels: function (then, force) {
-			var self = this;
-			if (this.models.length && !force && then) { then(); return; }
-			this.status("读取模型列表…");
-			// 发**全名**（"local"/"deepseek"）：桥两种写法都认，但全名在日志里能看懂
-			bus.send("models", { provider: this.providerName() }, REQUEST_TIMEOUT,
-				function (res) {
-				if (res && res.ok) {
-					self.models = res.models || [];
-					self.buildModelList();          // 只建一次，之后只切高亮
-					if (!self.models.length) {
-						self.status(self.isCloud()
-							? "这个来源没有可选模型"
-							: "没读到本机模型（Ollama 在跑吗？装了模型吗？）");
-					} else {
-						self.status("共 " + self.models.length + " 个模型，点一项切换");
-					}
-				} else {
-					self.status("读取模型列表失败：" + shortError(res && res.error));
-				}
-				if (then) then();
-			});
-		},
-
-		// 把本地状态刷到界面（纯本地，立即生效，不等待网络）
 		render: function () {
-			var s = this.local;
-			if (!s) return;
-			this.setText("DLChatSet_receive_l", s.receive_enabled ? "开" : "关");
-			this.setText("DLChatSet_send_l", s.send_enabled ? "开" : "关");
-			this.setText("DLChatSet_hover_l", s.show_original_on_hover ? "开" : "关");
-			this.setText("DLChatSet_glossary_l", s.glossary ? "开" : "关");
-			this.setText("DLChatSet_display_l",
-				(this.LABEL.display_mode[s.display_mode] || s.display_mode));
-			this.setText("DLChatSet_outgoing_l",
-				(this.LABEL.outgoing_mode[s.outgoing_mode] || s.outgoing_mode));
-			this.setText("DLChatSet_trigger_l",
-				(this.LABEL.trigger[s.trigger] || s.trigger));
-			this.setText("DLChatSet_sep_l",
-				(this.LABEL.separator[s.separator] || s.separator));
-			this.setText("DLChatSet_keep_l",
-				(this.LABEL.keep_alive[s.keep_alive] || s.keep_alive));
-			this.setText("DLChatSet_ctx_l",
-				(this.LABEL.context_rounds[String(s.context_rounds)]
-					|| (String(s.context_rounds) + " 轮")));
-			var pname = this.providerName();
-			this.setText("DLChatSet_provider_l",
-				(this.PROVIDER.label[pname] || pname));
-			var toggles = {
-				DLChatSet_receive: s.receive_enabled,
-				DLChatSet_send: s.send_enabled,
-				DLChatSet_hover: s.show_original_on_hover,
-				DLChatSet_glossary: s.glossary
-			};
+			var recvOn = this.local ? !!this.local.receive_enabled
+				: (channel.hints.receiveEnabled !== false);
+			var sendOn = this.local ? !!this.local.send_enabled
+				: (channel.hints.sendEnabled !== false);
+			this.setText("DLChatSet_receive_l", recvOn ? "开" : "关");
+			this.setText("DLChatSet_send_l", sendOn ? "开" : "关");
+			var toggles = { DLChatSet_receive: recvOn, DLChatSet_send: sendOn };
 			for (var id in toggles) {
 				var control = this.el(id);
 				setClass(control, "DLChatValueOn", !!toggles[id]);
 				setClass(control, "DLChatValueOff", !toggles[id]);
 			}
-			var saveButton = this.el("DLChatSetSave");
-			setClass(saveButton, "DLChatSaveDirty", !!this.dirty);
-			this.setText("DLChatSetSaveLabel", this.dirty ? "保存更改" : "保存设置");
-			// 云端来源里"模型常驻"没有意义（那是 Ollama 的 keep_alive），收起来，
-			// 免得摆一个点了没反应的开关。
-			var keepRow = this.el("DLChatSetRow6");
-			if (keepRow) setClass(keepRow, "DLChatRowHidden", this.isCloud());
-			// "双语分隔符"只在双语模式下才有意义，单语模式收起来
-			var sepRow = this.el("DLChatSetRowSep");
-			if (sepRow) {
-				setClass(sepRow, "DLChatRowHidden", s.outgoing_mode !== "bilingual");
-			}
-			this.setText("DLChatSetModelLabel", s.model + "  v");
 			this.renderFailure();
-			this.highlightModel();
 		},
 
 		// "最近错误"那一行：一直留着，直到下一次翻译成功才清掉。
-		// 状态行那句提示几秒就没了，打团时根本看不到，得有个地方能事后回看。
 		renderFailure: function () {
 			var row = this.el("DLChatSetFailRow");
 			var label = this.el("DLChatSetFail");
 			var has = !!lastFailure.text;
 			if (row) setClass(row, "DLChatRowHidden", !has);
-			// 清空时也要写一遍：只隐藏不擦字的话，标签里还留着上一轮的错，
-			// 下次再显示出来就是旧消息（"保存后又看不到"那类困惑就是这么来的）。
 			if (label) writeText(label, has ? lastFailure.text : "");
 		},
 
-		// 只切高亮，绝不重建面板：早先版本每次点击都重建模型列表，而 DeleteAsync
-		// 在这个环境里没生效，于是每点一下开关就多出一行模型名（用户实测到的现象）。
-		highlightModel: function () {
-			var list = this.modelBtns || [];        // 防御：字段缺失时不要抛异常
-			for (var i = 0; i < list.length; i++) {
-				var item = list[i];
-				if (!isValid(item.btn)) continue;
-				setClass(item.btn, "DLChatModelOn", item.name === this.local.model);
+		// 点一下收/发开关：立即本地生效 + 异步落盘给桥，不再需要单独点"保存"。
+		toggle: function (key) {
+			if (key !== "receive_enabled" && key !== "send_enabled") return;
+			if (!this.local) {
+				this.local = {
+					receive_enabled: channel.hints.receiveEnabled !== false,
+					send_enabled: channel.hints.sendEnabled !== false
+				};
 			}
-		},
-
-		// 模型列表只在拿到列表后建一次
-		buildModelList: function () {
-			var host = this.el("DLChatSetModelList");
-			if (!host) return;
-			this.modelBtns = [];
-			var keep = this.models.length;
-			// 同一个 id 的 CreatePanel 会复用已有面板，且 DeleteAsync 在 Panorama 里
-			// 不生效（实测）—— 所以列表变短时不能靠"删"，要把多出来的旧项挡住，
-			// 否则切一次来源就多留几行上一个来源的模型名。
-			for (var j = 0; j < MAX_MODEL_ROWS; j++) {
-				var stale = null;
-				try { stale = host.FindChildTraverse("DLChatModel_" + j); } catch (e) {}
-				if (isValid(stale)) setClass(stale, "DLChatRowHidden", j >= keep);
-			}
-			for (var i = 0; i < this.models.length; i++) {
-				(function (name, self, index) {
-					try {
-						var btn = $.CreatePanel("Button", host, "DLChatModel_" + index);
-						if (!btn) return;
-						setClass(btn, "DLChatModelBtn", true);
-						setClass(btn, "DLChatRowHidden", false);
-						var label = $.CreatePanel("Label", btn, "");
-						if (label) writeText(label, name);
-						// 用 SetPanelEvent 而不是布局属性：模型名里有 : 和 /，
-						// 拼进 onactivate="..." 字符串既难看又容易出错
-						if (typeof btn.SetPanelEvent === "function") {
-							btn.SetPanelEvent("onactivate", function () { self.pickModel(name); });
-						}
-						self.modelBtns.push({ name: name, btn: btn });
-					} catch (e) {}
-				})(this.models[i], this, i);
-			}
-			this.highlightModel();
-		},
-
-		toggleModelList: function () {
-			var list = this.el("DLChatSetModelList");
-			if (!list) return;
-			this.listOpen = !this.listOpen;
-			setClass(list, "DLChatSetModelListOpen", this.listOpen);
-			if (!this.listOpen) return;
-			if (!(this.modelBtns || []).length) {
-				this.status("读取模型列表…");
-				this.loadModels();
-			} else {
-				this.status("点一项切换模型，然后按「保存并生效」");
-			}
-		},
-
-		pickModel: function (name) {
-			if (!this.local) return;
-			this.local.model = name;
-			this.dirty = true;
-			this.listOpen = false;
-			var list = this.el("DLChatSetModelList");
-			if (list) setClass(list, "DLChatSetModelListOpen", false);
+			var next = !this.local[key];
+			this.local[key] = next;
+			if (key === "receive_enabled") channel.hints.receiveEnabled = next;
+			if (key === "send_enabled") channel.hints.sendEnabled = next;
 			this.render();
-			this.status("已选：" + name + "（按「保存并生效」应用）");
+			var payload = {};
+			payload[key] = next;
+			var self = this;
+			var labelName = key === "receive_enabled" ? "接收翻译" : "发送翻译";
+			bus.send("settings", payload, REQUEST_TIMEOUT, function (res) {
+				if (res && res.ok) {
+					if (res.settings) self.applyCompact(res.settings);
+					status.show(labelName + (next ? "已开启" : "已暂停"), 3);
+				} else {
+					self.status("同步开关失败：" + shortError(res && res.error));
+				}
+			});
 		},
 
-		// 切换来源：模型列表必须重新取，而且旧来源的模型名要立刻清掉 ——
-		// 否则会出现"来源=DeepSeek、模型=hf.co/tencent/Hy-MT2..."这种组合，
-		// 保存后云端收到一个不存在的模型名，报的错还很难懂。
-		//
-		// 为什么不能清空列表控件再重建：Panorama 里 DeleteAsync 不生效（实测），
-		// 每次重建都会把旧项留在界面上、越堆越多。所以改成"不删只重建"：
-		// 同一个 id 的 CreatePanel 会复用已有面板，多余的旧项用可见性挡住。
-		onProviderChanged: function () {
+		// 聊天命令 /ty on | /ty off：不用唤鼠标，一键静音或恢复收发翻译。
+		setAllEnabled: function (on) {
+			var want = !!on;
+			if (!this.local) this.local = {};
+			this.local.receive_enabled = want;
+			this.local.send_enabled = want;
+			channel.hints.receiveEnabled = want;
+			channel.hints.sendEnabled = want;
+			this.render();
+			status.show(want ? "通译已恢复翻译" : "通译已暂停（输入 /ty on 恢复）", 4);
 			var self = this;
-			this.models = [];
-			this.modelBtns = [];
-			this.listOpen = false;
-			var list = this.el("DLChatSetModelList");
-			if (list) setClass(list, "DLChatSetModelListOpen", false);
-			if (this.local) this.local.model = "";
-			var pname = this.providerName();
-			this.status("已切到「" + (this.PROVIDER.label[pname] || pname)
-				+ "」，读取模型列表…");
-			this.loadModels(function () {
-				if (!self.local) return;
-				if (!self.local.model && self.models.length) {
-					// 新来源还没选模型：默认取第一个（云端就是 deepseek-flash）
-					self.local.model = self.models[0];
-					self.dirty = true;
-					self.render();
-					self.status("默认模型：" + self.models[0]
-						+ "（要换就点上面的「翻译模型」）");
-				} else {
-					self.render();
-				}
-			}, true);
+			bus.send("settings", { receive_enabled: want, send_enabled: want },
+				REQUEST_TIMEOUT, function (res) {
+					if (res && res.ok && res.settings) self.applyCompact(res.settings);
+				});
 		},
 
 		status: function (text) { this.setText("DLChatSetStatus", text); },
 		testText: function (text) { this.setText("DLChatSetTest", text); },
 
-		// 把 compact 响应的短键解成面板内部用的名字。
-		// 桥那边为了省标题通道的长度把字段名压成了一个词（recv/send/disp/…），
-		// 集中在这里翻译一次，别让 c.recv 这种天书散落到业务代码里。
+		// 把 compact 响应的短键解成内部只读快照，同时同步到 channel.hints。
 		decodeCompact: function (res) {
 			var c = compact(res);
 			if (c.disp === undefined || c.trig === undefined || c.model === undefined) {
-				return null;                    // 地基字段缺了 = 响应不完整
+				return null;
 			}
+			var bt = decodeBubbleCode(c.bt) || {};
 			return {
 				receive_enabled: !!c.recv,
 				send_enabled: !!c.send,
@@ -917,86 +875,79 @@
 				keep_alive: c.keep,
 				glossary: !!c.gloss,
 				provider: this.PROVIDER.byCode[c.prv] || "local",
-				// 分隔符：桥传单字母码 p/f/s，认不出就用半角竖线
 				separator: this.SEP_NAME[c.sep] || "pipe",
-				// 上下文轮数（短句消歧）。缺省 1：老桥没有这个字段时行为要和
-				// 新的默认值一致，不能变成 0（否则"升级后突然不带上下文了"）。
+				bubble_theme: bt.theme || "noir",
+				bubble_font_size: bt.size || 14,
 				context_rounds: (c.ctx === 0 || c.ctx) ? Number(c.ctx) : 1,
 				model: c.model
 			};
 		},
 
-		// 收到设置响应后落到面板状态（show / 自检共用这一条路）
 		applyCompact: function (res) {
 			var c = compact(res);
 			var decoded = this.decodeCompact(res);
 			if (!decoded) return false;
 			this.remote = res;
 			this.local = decoded;
-			this.dirty = false;
 			this.persisted = !!c.persisted;
-			this.backend = res.backend || null;
 			this.keySet = c.keySet !== false;
+			applyHints({
+				displayMode: decoded.display_mode,
+				outgoingMode: decoded.outgoing_mode,
+				showOriginal: decoded.show_original_on_hover,
+				receiveEnabled: decoded.receive_enabled,
+				sendEnabled: decoded.send_enabled,
+				trigger: decoded.trigger,
+				separator: this.SEP_TEXT[decoded.separator] || " | ",
+				bt: encodeBubbleCode(decoded.bubble_theme, decoded.bubble_font_size)
+			});
 			this.render();
 			this.status(this.summary());
 			return true;
 		},
 
-		// 打开面板：显示 + 读一次设置（compact，避免标题被截断）
+		// 打开应急卡：显示 + 拉取最新状态（同步网页端刚改好的配置）
 		show: function () {
 			var panel = this.el("DLChatSettings");
 			if (!panel) return;
 			setClass(panel, "DLChatSettingsOpen", true);
 			this.open = true;
-			if (this.local) this.render();
-			this.status("读取设置…");
+			this.render();
+			this.status("同步最新配置…");
 			var self = this;
 			bus.send("settings", { view: "compact" }, REQUEST_TIMEOUT, function (res) {
 				if (!res || !res.ok) {
 					self.status("读取失败：" + shortError(res && res.error));
 					return;
 				}
-				if (res.trimmed) {
-					// 桥发现响应太长（模型名很长时会），主动裁掉了统计字段。
-					// 面板照常能用，但得说一声，免得看到"请求 0"以为桥没在工作。
-					self.status("⚠ 模型名较长，响应被裁剪，统计数字可能少显示"
-						+ "（功能不受影响）");
-				}
-				// 截断/半包检测：字段缺了就说明响应不完整。以前这种情况会静默显示一片
-				// undefined，看着像"设置全丢了"。
 				if (!self.applyCompact(res)) {
-					self.status("读取到的设置不完整（响应可能被截断）"
-						+ (res.error ? "：" + res.error : "")
-						+ "，请点「重新读取」；若反复出现请告知");
+					self.status("状态回包不完整，请点「刷新」重试");
 				}
 			});
 		},
 
 		summary: function () {
-			// compact 视图是短键 + 扁平数字（req/hit/latIn/latOut/vram/loaded）。
-			// 早期版本这里读的是 resource.stats 那条路径 —— 对 compact 响应永远是 0，
-			// 所以状态行一直显示"请求 0 / 命中 0"，看着像没在工作。
 			var s = compact(this.remote);
 			var beText = "";
 			var pname = this.providerName();
 			if (!this.keySet && pname !== "local") {
-				beText = " · ⚠ 没配 API Key（浏览器开 http://localhost:8791/settings 填一次）";
+				beText = " · ⚠ 没配 API Key（请打开 http://localhost:8791/settings）";
 			} else if (this.isCloud()) {
-				// 云端没有"显存里的模型"这回事，别拿 Ollama 的 vram 去吓用户
-				beText = " · " + (this.PROVIDER.short[pname] || pname);
-			} else if (s.loaded === false) beText = " · 模型未载入（下一条会慢）";
+				beText = " · " + (this.PROVIDER.short[pname] || pname)
+					+ (s.model ? ("/" + s.model) : "");
+			} else if (s.loaded === false) beText = " · 本地模型未载入";
 			else if (typeof s.vram === "number" && s.vram >= 0) {
-				beText = " · 模型 " + s.vram + "% 在显存"
-					+ (s.vram < 99 ? "（部分在 CPU，会变慢）" : "");
+				beText = " · 本地 " + s.vram + "% 显存";
+			} else {
+				beText = " · " + (this.PROVIDER.short[pname] || pname);
 			}
 			var link = bus.bridgeUp ? "已连通"
 				: (bus.consecutiveFailures >= 2 ? "当前界面暂未连通" : "检测中");
-			return "设置来源：" + (this.persisted ? "已保存" : "默认值")
-				+ " · 连接：" + link
+			return "连接：" + link
 				+ beText
 				+ " · 请求 " + (s.req || 0) + " / 命中 " + (s.hit || 0)
 				+ " · 延迟 英→中 " + (s.latIn ? s.latIn + "ms" : "-")
-				+ "，中→英 " + (s.latOut ? s.latOut + "ms" : "-");
+				+ " / 中→英 " + (s.latOut ? s.latOut + "ms" : "-");
 		},
 
 		hide: function () {
@@ -1041,34 +992,27 @@
 				catch (e) { report.push(name + ":FAIL(" + e + ")"); }
 			}
 			step("render", function () {
-				ui.models = ["test/model-a", "test/model-b"];
 				ui.local = {
 					receive_enabled: true, send_enabled: false,
 					display_mode: "bilingual", outgoing_mode: "bilingual",
+					separator: "pipe", bubble_theme: "noir", bubble_font_size: 14,
 					show_original_on_hover: false,
 					trigger: "double_space", keep_alive: "-1", glossary: true,
-					provider: "local",
-					model: "test/model-b"
+					provider: "deepseek",
+					model: "deepseek-flash"
 				};
 				ui.render();
 			});
-			step("cycleOutgoing", function () { ui.local.outgoing_mode = "english_only"; ui.render(); });
-			step("cycleProvider", function () {
-				// 只切本地状态并重绘：不联网（loadModels 那条路留给联调阶段验）
-				ui.local.provider = "deepseek";
-				ui.local.model = "deepseek-flash";
-				ui.render();
-				if (!ui.isCloud()) throw new Error("provider 判定没生效");
+			step("hintsSync", function () {
+				var oldBt = encodeBubbleCode(channel.hints.bubbleTheme, channel.hints.bubbleFontSize);
+				var oldSep = channel.hints.separator;
+				applyHints({ bt: "s5", separator: " · ", trigger: "triple_space" });
+				if (channel.hints.bubbleTheme !== "soul" || channel.hints.bubbleFontSize !== 15) {
+					throw new Error("bt hints 没同步");
+				}
+				if (separatorText() !== " · ") throw new Error("separator hints 没同步");
+				applyHints({ bt: oldBt, separator: oldSep, trigger: "double_space" });
 			});
-			step("cycleProviderBack", function () {
-				ui.local.provider = "local";
-				ui.local.model = "test/model-b";
-				ui.render();
-			});
-			step("providerLabel", function () { ui.setText("DLChatSet_provider_l", "x"); });
-			step("buildModelList", function () { ui.buildModelList(); });
-			step("toggleModelList", function () { ui.toggleModelList(); });
-			step("pickModel", function () { ui.pickModel("test/model-a"); });
 			step("summary", function () { ui.summary(); });
 			step("status", function () { ui.status("selftest"); });
 			step("hide", function () { ui.hide(); });
@@ -1094,7 +1038,7 @@
 				if (ui.keySet !== false) throw new Error("keySet 没解出来");
 				if (!ui.isCloud()) throw new Error("isCloud 判定错");
 				// 分隔符：桥传单字母码，要解成选项名并拼出真正的字符串
-				var want = res.sep === "f" ? "full" : (res.sep === "s" ? "space" : "pipe");
+				var want = ui.SEP_NAME[res.sep] || "pipe";
 				if (ui.local.separator !== want) {
 					throw new Error("分隔符没解出来: " + ui.local.separator);
 				}
@@ -1560,61 +1504,11 @@
 
 	function exportGlobals() {
 		try {
-			globalThis.DLChatOpenSettings = safe("打开设置", function () { ui.show(); });
-			globalThis.DLChatCloseSettings = safe("关闭设置", function () { ui.hide(); });
-			globalThis.DLChatToggle = safe("切换", function (key) {
-				if (!ui.local) return;
-				ui.local[key] = !ui.local[key];
-				ui.dirty = true;
-				ui.render();
-			});
-			globalThis.DLChatCycle = safe("循环", function (key) {
-				if (!ui.local) return;
-				var list = ui.CYCLE[key] || [];
-				if (!list.length) return;
-				var cur = list.indexOf(ui.local[key]);
-				ui.local[key] = list[(cur + 1) % list.length];
-				ui.dirty = true;
-				if (key === "provider") ui.onProviderChanged();
-				ui.render();
-			});
-			globalThis.DLChatSaveSettings = safe("保存", function () {
-				if (!ui.local) {
-					// 读取还没回来就点保存：明确告诉用户，不要静默什么都不做
-					ui.status("还没读取到设置，等状态行变成桥信息后再保存");
-					return;
-				}
-				ui.status("保存中…");
-				// prv 是来源的单字母码：桥据此切 base_url、必要时把模型名换成该来源的
-				// 有效值（比如从本地模型名切到 deepseek-flash）。
-				var payload = {};
-				for (var k in ui.local) payload[k] = ui.local[k];
-				payload.prv = ui.PROVIDER.byName[ui.local.provider] || "";
-				bus.send("settings", payload, REQUEST_TIMEOUT, function (res) {
-					if (res && res.ok) {
-						ui.remote = res.settings || null;
-						ui.dirty = false;
-						ui.persisted = true;
-						// 回执里带上来源/模型/密钥状态，面板立刻显示新状态，不用重新读一遍
-						var back = res.settings || {};
-						if (back.pv) {
-							ui.local.provider = ui.PROVIDER.byCode[back.pv]
-								|| ui.local.provider;
-						}
-						if (back.model) ui.local.model = back.model;
-						ui.render();
-						ui.status("已保存并生效"
-							+ (res.saved ? "（已写入设置文件，重启后依然有效）" : "")
-							+ (res.modelReloaded ? "（模型已重载，首次翻译会慢几秒）" : "")
-							+ (res.partial ? "（回执不完整，不影响生效）" : ""));
-					} else {
-						ui.status("保存失败：" + shortError(res && res.error));
-					}
-				});
-			});
-			globalThis.DLChatToggleModels = safe("模型下拉", function () { ui.toggleModelList(); });
-			globalThis.DLChatReloadSettings = safe("重新读取", function () { ui.show(); });
-			// 翻错了/超时了之后的补救：重译聊天区里最近一条英文
+			globalThis.DLChatOpenSettings = safe("打开控制卡", function () { ui.show(); });
+			globalThis.DLChatCloseSettings = safe("关闭控制卡", function () { ui.hide(); });
+			globalThis.DLChatToggle = safe("快捷开关", function (key) { ui.toggle(key); });
+			globalThis.DLChatReloadSettings = safe("刷新同步", function () { ui.show(); });
+			// 翻错了/超时了之后的补救：重译聊天区里最近一条外语消息
 			globalThis.DLChatRetranslateLast = safe("重译最近一条", function () {
 				retranslateLast();
 			});
@@ -1629,7 +1523,6 @@
 							ui.testText("英→中 " + res.translation + "  (" + res.ms + "ms)"
 								+ "   |   中→英 " + res.back + "  (" + res.backMs + "ms)");
 						} else if (res && res.hint) {
-							// 密钥没配这种情况桥会额外给一句"去哪配"，直接显示出来
 							ui.testText("测试失败：" + shortError(res.error) + " —— " + res.hint);
 						} else {
 							ui.testText("测试失败：" + shortError(res && res.error));
@@ -1637,7 +1530,6 @@
 					});
 			});
 		} catch (e) {
-			// 这里如果出错，说明布局里的 onactivate 名字和脚本对不上
 			try { $.Msg("[dlchat] exportGlobals failed: " + e + "\n"); } catch (e2) {}
 		}
 	}
@@ -2331,24 +2223,8 @@
 				this.consecutiveFailures += 1;
 			}
 			if (this.consecutiveFailures >= 2) this.bridgeUp = false;
-			// 每次响应都可能带着渲染提示（显示方式/开关/触发键），跟着走就不用重装 mod
-			if (result && typeof result === "object") {
-				if (result.displayMode) channel.hints.displayMode = result.displayMode;
-				if (result.outgoingMode) channel.hints.outgoingMode = result.outgoingMode;
-				if (typeof result.showOriginal === "boolean") {
-					channel.hints.showOriginal = result.showOriginal;
-				}
-				if (typeof result.receiveEnabled === "boolean") {
-					channel.hints.receiveEnabled = result.receiveEnabled;
-				}
-				if (typeof result.sendEnabled === "boolean") {
-					channel.hints.sendEnabled = result.sendEnabled;
-				}
-				if (result.trigger) channel.hints.trigger = result.trigger;
-				if (typeof result.separator === "string" && result.separator) {
-					channel.hints.separator = result.separator;
-				}
-			}
+			// 每次响应（含每 15s 的 health 心跳）都可能带着最新渲染提示，自动热同步
+			applyHints(result);
 			updateDot();
 			if (job.cb) {
 				// 回调里出错不能把整条队列带走：之前这里裸调，回调一抛异常
@@ -2620,10 +2496,8 @@
 		if (isOwnMessageByText(info.text)) return "own_text";
 		if (info.text.charAt(0) === "/") return "command";
 		if (info.text.replace(/\s/g, "").length < 2) return "too_short";
-		// 非拉丁字母的语言（俄语/希腊语）也要翻：以前 looksEnglish 把西里尔语
-		// 判成"非英文"直接丢掉 → 玩家看到的是"这条消息永远不翻"（静默失败）。
-		// 现在交给桥按语言提示处理，桥的提示词会说明源语言不是英文。
-		if (!looksEnglish(info.text) && !looksSlavic(info.text)) return "not_translatable";
+		// 非拉丁字母语言（日/韩/俄/希/泰）也要翻：以前会被判成"非英文"静默丢掉。
+		if (!looksEnglish(info.text) && !looksForeign(info.text)) return "not_translatable";
 		if (channel.hints.receiveEnabled === false) return "receive_disabled";
 		return "";
 	}
@@ -2742,7 +2616,8 @@
 		rec.pendingLabel = label;
 		rec.pendingShown = true;
 		rec.pendingShownText = String(text);
-		applyBubbleInlineStyle(label, !failed);   // 气泡：内联兜底（带 pending 配色）
+		// 修复旧 Bug：此前传 !failed（failed=true 时变成 false），导致失败态被内联样式刷回正常配色。
+		applyBubbleInlineStyle(label, failed ? "failed" : "pending");
 	}
 
 	// 聊天窗（行内双语）：临时写成 "英文 | ···"。
@@ -3098,38 +2973,56 @@
 		try { return label.GetParent() === host; } catch (e) { return true; }
 	}
 
-	// 气泡译文的内联样式兜底。
+	// 气泡译文的内联样式兜底（三态：normal / pending / failed，支持 3 套 Deadlock 主题与字号）。
 	// 为什么非要有这一手：官方 HUD 顶栏那套样式（citadel_hud_top_bar_chat.vcss_c）
 	// 用的是 `.ChatMessage .ChatBubble .TextContainer #MessageText` 这种**长选择器**，
 	// 我们注入的标签不在那条链上，套自己类名又可能受作用域影响 -> 结果就是
 	// "标签建出来了、也有文字，但是透明底 + 浅色字，等于看不见"。
-	// 内联样式优先级最高，与作用域无关，所以气泡这一路直接写死。
-	//
-	// pending=true 是"还没翻好"的弱化配色：占位和真译文**用同一个标签**，
-	// 所以必须能在两者之间来回切（占位 -> 译文 -> 失败提示）。
-	function applyBubbleInlineStyle(label, pending) {
+	// 内联样式优先级最高，与作用域无关，同时跟随设置页的 bubble_theme / bubble_font_size 实时变化。
+	function applyBubbleInlineStyle(label, pendingOrState) {
 		if (!isValid(label)) return;
 		var s = null;
 		try { s = label.style; } catch (e) { return; }
 		if (!s) return;
+		var mode = (pendingOrState === "failed" || pendingOrState === "pending"
+			|| pendingOrState === "normal")
+			? pendingOrState
+			: (pendingOrState ? "pending" : "normal");
+		var cfg = activeBubbleStyle();
+		var theme = BUBBLE_THEMES[cfg.theme] || BUBBLE_THEMES.noir;
+		var pal = theme[mode] || theme.normal;
+		var px = (mode === "normal") ? cfg.size : Math.max(12, cfg.size - 1);
 		try {
-			s.backgroundColor = pending ? "rgba(20, 52, 96, 0.55)" : "rgba(20, 52, 96, 0.95)";
-			s.color = pending ? "#cfe8ff" : "#ffffff";
-			s.fontSize = pending ? "13px" : "15px";
+			s.fontFamily = BUBBLE_FONT_FAMILY;
+			s.backgroundColor = pal.bg;
+			s.color = pal.color;
+			s.fontSize = px + "px";
 			s.fontStyle = "normal";
-			s.fontWeight = pending ? "500" : "600";
-			s.border = pending ? "1px solid rgba(120, 180, 255, 0.30)"
-				: "1px solid rgba(120, 180, 255, 0.55)";
-			s.borderRadius = "4px";
-			s.padding = "3px 8px";
-			s.marginTop = "3px";
+			s.fontWeight = "normal";
+			s.letterSpacing = "0.2px";
+			s.border = pal.border;
+			s.borderLeft = pal.borderLeft;
+			s.borderRadius = pal.radius;
+			s.padding = "4px 10px";
+			s.marginTop = "4px";
 			s.marginLeft = "20px";
-			s.maxWidth = "220px";
+			s.maxWidth = "230px";
 			s.whiteSpace = "normal";
 			s.width = "fit-children";
 			s.height = "fit-children";
-			s.textShadow = "0px 1px 2px rgba(0, 0, 0, 0.6)";
+			s.textShadow = pal.shadow;
 		} catch (e) {}
+	}
+
+	// 玩家在面板里切换气泡主题或字号时，立刻重绘当前仍可见的头顶气泡译文。
+	function restyleVisibleBubbles() {
+		for (var i = 0; i < rows.length; i++) {
+			var r = rows[i];
+			if (!r || r.surface !== "bubble" || !isValid(r.trans)) continue;
+			var mode = hasClass(r.trans, "DLChatFailed") ? "failed"
+				: (hasClass(r.trans, "DLChatPending") ? "pending" : "normal");
+			applyBubbleInlineStyle(r.trans, mode);
+		}
 	}
 
 	// 在正文容器里找"该被改写的那段文字"：只有一格非空 Label 时才敢用。
@@ -3263,9 +3156,8 @@
 
 		waiters = pendingByText[text] = [rec];
 		rec.queuedNow = true;      // 给离线测试台数"这一轮真的发了几条请求"
-		// 源语言：俄语/希腊语按字面报给桥（桥会换提示词），其余交给桥的自动判断。
-		// 以前这里写死 "en" —— 俄语消息要么被丢掉、要么被当成英文硬翻。
-		var srcLang = looksSlavic(text) || "auto";
+		// 源语言：日/韩/俄/希/泰按字面报给桥（桥会换专用提示词），其余交给桥自动判断。
+		var srcLang = looksForeign(text) || "auto";
 		bus.send("translate", {
 			text: text, sourceLanguage: srcLang, targetLanguage: "zh-Hans"
 		}, REQUEST_TIMEOUT, function (res) {
@@ -3337,7 +3229,7 @@
 			var rec = rows[i];
 			if (!isValid(rec.panel)) continue;
 			var original = rec.original || "";
-			if (!original || !looksEnglish(original)) continue;
+			if (!original || (!looksEnglish(original) && !looksForeign(original))) continue;
 			if (rec.own) continue;                     // 自己发的不重译
 			if (rec.pending) { status.show("这一条正在翻译，稍等", 4); return true; }
 			cacheForget(original);
@@ -3594,17 +3486,28 @@
 		return String(text == null ? "" : text).replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
 	}
 
-	// 聊天框里输入 /tongyi（或 /通译、/设置、旧的 /dlchat）也能打开面板：不依赖任何
-	// 键位绑定，检测到就把输入框清空、打开面板 —— 不会把这条命令发出去。
-	// ⚠ 只有带 / 的 ASCII 命令能 toLowerCase：中文别名要先原样比一遍（lower 对中文无害但没必要）。
+	// 聊天框命令（不会发给队友）：
+	//   · /tongyi / /通译 / /设置 / /dlchat / /cfg -> 打开对局控制卡
+	//   · /ty off / /tongyi off / /通译 关          -> 一键暂停收发翻译（免唤鼠标）
+	//   · /ty on  / /tongyi on  / /通译 开          -> 一键恢复收发翻译
 	function checkSettingsCommand(inp) {
 		var raw = readText(inp).replace(/^\s+|\s+$/g, "");
 		var lower = raw.toLowerCase();
+		if (lower === "/ty off" || lower === "/tongyi off" || raw === "/通译 关") {
+			writeText(inp, "");
+			ui.setAllEnabled(false);
+			return true;
+		}
+		if (lower === "/ty on" || lower === "/tongyi on" || raw === "/通译 开") {
+			writeText(inp, "");
+			ui.setAllEnabled(true);
+			return true;
+		}
 		if (lower === "/tongyi" || lower === "/dlchat" || lower === "/cfg"
 			|| raw === "/通译" || raw === "/设置") {
 			writeText(inp, "");
 			ui.show();
-			status.show("已打开通译设置", 3);
+			status.show("已打开通译控制卡（完整配置见 localhost:8791/settings）", 4);
 			return true;
 		}
 		return false;

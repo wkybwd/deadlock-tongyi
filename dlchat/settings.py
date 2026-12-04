@@ -3,7 +3,7 @@
 为什么要覆盖层而不是直接改 config.yaml：
   · config.yaml 带大量注释，程序化重写会把注释吃光（那份注释本身就是文档）
   · 用户层和默认层分开后，"恢复默认"就是删掉覆盖层，语义干净
-  · 覆盖层放在用户目录（`%APPDATA%\deadlock-tongyi\settings.json`，见 paths.py），升级项目不丢
+  · 覆盖层放在用户目录（`%APPDATA%\\deadlock-tongyi\\settings.json`，见 paths.py），升级项目不丢
 
 生效方式：桥在收到改动后**热应用** —— 只有影响模型调用的字段变了才重建 translator，
 并且清掉翻译缓存（否则旧模型的译文会继续命中）。
@@ -47,12 +47,52 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "key_env": "DEEPSEEK_API_KEY",
     },
     "openai": {
-        "label": "其他 OpenAI 兼容端点",
-        "base_url": "https://api.deepseek.com/v1",   # 保留旧行为：默认仍是 DeepSeek 地址
+        "label": "自定义 OpenAI 兼容",
+        "base_url": "https://api.openai.com/v1",
+        "models": [],
+        "key_env": "OPENAI_API_KEY",
+    },
+}
+
+# 网页设置页的常用 OpenAI 兼容端点快捷预设（点击一键填充 Base URL / 推荐模型，
+# 仍可自由编辑；不写死进核心逻辑）。
+OPENAI_COMPAT_PRESETS: list[dict[str, Any]] = [
+    {
+        "id": "dashscope",
+        "label": "通义千问 (DashScope)",
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "models": ["qwen-turbo", "qwen-plus", "qwen-mt-flash"],
+        "key_env": "DASHSCOPE_API_KEY",
+    },
+    {
+        "id": "siliconflow",
+        "label": "硅基流动 (SiliconFlow)",
+        "base_url": "https://api.siliconflow.cn/v1",
+        "models": ["deepseek-ai/DeepSeek-V3", "Qwen/Qwen2.5-7B-Instruct"],
+        "key_env": "SILICONFLOW_API_KEY",
+    },
+    {
+        "id": "openrouter",
+        "label": "OpenRouter",
+        "base_url": "https://openrouter.ai/api/v1",
+        "models": ["deepseek/deepseek-chat", "openai/gpt-4o-mini", "google/gemini-2.5-flash"],
+        "key_env": "OPENROUTER_API_KEY",
+    },
+    {
+        "id": "openai",
+        "label": "OpenAI 官方",
+        "base_url": "https://api.openai.com/v1",
+        "models": ["gpt-4o-mini", "gpt-4.1-mini"],
+        "key_env": "OPENAI_API_KEY",
+    },
+    {
+        "id": "lmstudio",
+        "label": "本地 LM Studio",
+        "base_url": "http://localhost:1234/v1",
         "models": [],
         "key_env": "",
     },
-}
+]
 
 # 兼容旧引用（settings_page / 测试在用）
 PROVIDER_PRESETS: dict[str, str] = {k: v["base_url"] for k, v in PROVIDERS.items()}
@@ -87,19 +127,32 @@ TRIGGER_LABELS = {
 CONTEXT_LABELS = {0: "不带上文（每句独立）", 1: "带 1 轮（推荐）", 2: "带 2 轮"}
 CONTEXT_CHOICES = tuple(sorted(CONTEXT_LABELS))
 
-# 「我发出去的消息」在双语模式下，中文和英文之间拼什么。
-# 键名要短：这个值要经 HTML 文档标题传回游戏（compact 包长度是硬约束）。
-SEPARATOR_CHOICES = ("pipe", "full", "space")
+# 「我发出去的消息」和聊天窗行内双语模式下，中文和英文之间拼什么。
+# 键名要短：这个值要经通道传回游戏（compact 包长度是硬约束）。
+SEPARATOR_CHOICES = ("pipe", "full", "dot", "arrow", "space")
 SEPARATOR_LABELS = {
     "pipe": "中文 | 英文",
     "full": "中文 ｜ 英文",
+    "dot": "中文 · 英文",
+    "arrow": "中文 › 英文",
     "space": "中文  英文（两个空格）",
 }
 SEPARATOR_TEXT = {
     "pipe": " | ",
     "full": " ｜ ",
+    "dot": " · ",
+    "arrow": " › ",
     "space": "  ",
 }
+
+# 头顶气泡译文视觉主题与字号（默认：墨曜暖金 14px，贴合 Deadlock 暗黑神秘学美术）
+BUBBLE_THEME_CHOICES = ("noir", "soul", "parchment")
+BUBBLE_THEME_LABELS = {
+    "noir": "墨曜暖金（推荐）",
+    "soul": "炭影魂绿",
+    "parchment": "暖纸融合",
+}
+BUBBLE_FONT_SIZE_CHOICES = (13, 14, 15, 16)
 
 
 def separator_text(choice: str) -> str:
@@ -192,13 +245,16 @@ class AppSettings(BaseModel):
     # 默认双语：译文 + 小字原文都留着，看得懂也不丢原文
     display_mode: Literal["replace", "bilingual"] = "bilingual"
     show_original_on_hover: bool = True
+    # 头顶气泡译文风格与字号（通过 _ui_hints 实时下发，无需重新打包 VPK）
+    bubble_theme: Literal["noir", "soul", "parchment"] = "noir"
+    bubble_font_size: int = Field(default=14, ge=13, le=16)
 
     # ---- 发出去的消息（中->英之后写回输入框的内容）----
     #   english_only : 只留英文
     #   bilingual    : 中文原文 + 英文译文都留着，发出去两边都能看
     outgoing_mode: Literal["english_only", "bilingual"] = "bilingual"
     # 双语模式下中英之间的分隔符（见 SEPARATOR_TEXT）
-    separator: Literal["pipe", "full", "space"] = "pipe"
+    separator: Literal["pipe", "full", "dot", "arrow", "space"] = "pipe"
 
     # ---- 输入触发 ----
     # 默认两下空格（比三下顺手；面板里可改回三下）
@@ -385,6 +441,14 @@ def effective_view(settings: AppSettings, stats: dict[str, Any],
     view["api_key"] = mask_secret(settings.api_key)   # 明文密钥不出桥
     view["keySet"] = is_key_set(settings)
     view["providerLabel"] = provider_label(settings.provider)
+    view["bubbleThemeLabel"] = BUBBLE_THEME_LABELS.get(settings.bubble_theme,
+                                                       settings.bubble_theme)
+    view["separatorLabel"] = SEPARATOR_LABELS.get(settings.separator,
+                                                  settings.separator)
+    view["presets"] = OPENAI_COMPAT_PRESETS
+    view["providers"] = {k: {"label": v["label"], "base_url": v["base_url"],
+                             "models": list(v["models"]), "key_env": v["key_env"]}
+                         for k, v in PROVIDERS.items()}
     view["resource"] = {
         "baseUrl": settings.base_url or PROVIDER_PRESETS.get(settings.provider, ""),
         "stats": stats,

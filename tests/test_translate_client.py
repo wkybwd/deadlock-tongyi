@@ -291,12 +291,67 @@ class SourceLanguagePromptTest(unittest.TestCase):
         self.assertTrue(any("мид" in c for c in contents), "应带上俄语示例")
         self.assertFalse(any(c == "mid no" for c in contents), "不该混进英文示例")
 
-    def test_greek_shares_the_russian_prompt(self):
+    def test_japanese_gets_its_own_system_and_fewshot(self):
         from dlchat.translate.prompt import fewshot
-        self.assertEqual(fewshot("en->zh", "el"), fewshot("en->zh", "ru"))
+        ja_sys = self._system("ja")
+        self.assertIn("日语", ja_sys)
+        self.assertNotIn("玩家会发英文聊天", ja_sys)
+        ja_fs = fewshot("en->zh", "ja")
+        self.assertTrue(ja_fs)
+        self.assertTrue(all(any("\u3040" <= ch <= "\u30ff" for ch in src)
+                            for src, _ in ja_fs), "日语 few-shot 必须含假名")
+
+    def test_korean_gets_its_own_system_and_fewshot(self):
+        from dlchat.translate.prompt import fewshot
+        ko_sys = self._system("ko")
+        self.assertIn("韩语", ko_sys)
+        ko_fs = fewshot("en->zh", "ko")
+        self.assertTrue(ko_fs)
+        self.assertTrue(all(any("\uac00" <= ch <= "\ud7af" for ch in src)
+                            for src, _ in ko_fs), "韩语 few-shot 必须含谚文")
+
+    def test_greek_and_thai_use_general_foreign_prompt(self):
+        from dlchat.translate.prompt import fewshot
+        el_sys = self._system("el")
+        self.assertIn("外语", el_sys)
+        self.assertNotIn("俄语", el_sys, "希腊语不应再借用俄语 Prompt")
+        self.assertEqual(self._system("th"), el_sys)
+        self.assertEqual(fewshot("en->zh", "el"), fewshot("en->zh", "th"))
 
     def test_english_prompt_unchanged(self):
         self.assertIn("玩家会发英文聊天", self._system("en"))
+
+    def test_non_latin_foreign_text_is_not_short_circuited_as_slang(self):
+        """回归守卫：纯非拉丁外语（俄/日/韩）没有拉丁字母，绝不能被俚语直译捷径原样吐回。"""
+        import asyncio
+
+        called: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content.decode("utf-8"))
+            called.append(body["messages"][-1]["content"])
+            chunk = {"id": "1", "object": "chat.completion.chunk", "created": 0,
+                     "model": "deepseek-flash",
+                     "choices": [{"index": 0, "finish_reason": None,
+                                  "delta": {"content": "中路没人"}}]}
+            sse = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n"
+            return httpx.Response(200, content=sse.encode("utf-8"), headers={
+                "Content-Type": "text/event-stream"})
+
+        async def _run():
+            cfg = TranslateSection(base_url="https://api.deepseek.com/v1",
+                                   api_key="sk-test", model="deepseek-flash")
+            tr = ChatTranslator(cfg, self.g, data_only=False)
+            await tr.close()
+            tr._client = _MockClient(httpx.MockTransport(handler))  # noqa: SLF001
+            for lang, sample in (("ru", "мид пусто"),
+                                 ("ja", "ミッドいない"),
+                                 ("ko", "미드 비었음")):
+                out = await tr.translate_full(sample, "en->zh", source_lang=lang)
+                self.assertEqual(out, "中路没人", f"{lang} 必须调用模型翻译")
+
+        asyncio.run(_run())
+        self.assertEqual(len(called), 3, "俄/日/韩三句都必须真正调用模型")
 
     def test_unknown_source_falls_back_to_english(self):
         self.assertEqual(self._system("xx"), self._system("en"))

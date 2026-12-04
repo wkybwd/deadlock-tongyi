@@ -48,8 +48,10 @@ const VERBOSE = process.argv.slice(2).some((a) => a === "--verbose" || a === "-v
 const MAX_CALLBACK_ROUNDS = 60;
 // 分隔符选 "pipe" 时脚本拼进正文的字符串（见 dlchat.js 的 ui.SEP_TEXT）
 const SEP_PIPE = " | ";
-// 头顶气泡译文的内联底色：官方 HUD 样式作用域不一定覆盖注入的标签，必须写死这一层
-const BUBBLE_BG = "rgba(20, 52, 96, 0.95)";
+// 头顶气泡译文的内联底色：默认墨曜暖金主题（官方 HUD 样式作用域不一定覆盖注入标签，必须写死这一层）
+const BUBBLE_BG = "rgba(20, 18, 16, 0.91)";
+const BUBBLE_PENDING_BG = "rgba(20, 18, 16, 0.72)";
+const BUBBLE_FAIL_BG = "rgba(44, 21, 18, 0.92)";
 // 布局里自带的游戏函数（原版 snippet 的 onactivate，游戏侧提供），不归我们脚本管
 const VANILLA_HANDLER = /^Citadel/;
 // 脚本必须导出的离线钩子（布局里点不到，但测试台全靠它们）
@@ -59,13 +61,10 @@ const REQUIRED_HOOKS = [
   "DLChatSelfTestPending", "DLChatSelfTestPendingFail",
   "DLChatSelfTestConnection", "DLChatSelfTestSettlement",
 ];
-// 布局里出现过的设置键都点一遍（解析布局时会补上布局真正绑定的那些键）
-const SETTING_KEYS = [
-  "receive_enabled", "send_enabled", "display_mode", "outgoing_mode", "separator",
-  "trigger", "keep_alive", "glossary", "provider", "show_original_on_hover",
-];
+// 布局里出现过的快捷开关键（详细设置项已统一收口至浏览器工作台 /settings）
+const SETTING_KEYS = ["receive_enabled", "send_enabled"];
 // 带参数的 DLChat* 入口：不能当"零参入口"点（拿 undefined 往下跑会得出假结论）
-const withArgEntries = new Set(["DLChatToggle", "DLChatCycle", "DLChatSelfTestCompact",
+const withArgEntries = new Set(["DLChatToggle", "DLChatSelfTestCompact",
   "DLChatSelfTestProbe", "DLChatSelfTestAttach", "DLChatSelfTestInline"]);
 
 const problems = [];
@@ -532,20 +531,22 @@ section("布局契约", function () {
     const css = fs.readFileSync(UI_CSS_PATH, "utf8");
     const panelRule = css.match(/\.DLChatSettings\s*\{([^}]*)\}/);
     const bodyRule = css.match(/\.DLChatSetBody\s*\{([^}]*)\}/);
-    const saveLabelRule = css.match(/\.DLChatBtnPrimary Label\s*\{([^}]*)\}/);
-    expect("布局契约: 保存按钮必须位于滚动区之前的固定页头",
-      xml.indexOf('id="DLChatSetSave"') > 0
-        && xml.indexOf('id="DLChatSetSave"') < xml.indexOf('class="DLChatSetBody"'),
-      "保存按钮可能被内容区挤出屏幕");
-    expect("布局契约: 内容区必须占用固定面板的剩余高度并滚动",
+    const closeLabelRule = css.match(/\.DLChatSetClose Label\s*\{([^}]*)\}/);
+    expect("布局契约: 关闭按钮必须位于滚动区之前的固定页头",
+      xml.indexOf('id="DLChatSetClose"') > 0
+        && xml.indexOf('id="DLChatSetClose"') < xml.indexOf('class="DLChatSetBody"'),
+      "关闭按钮可能被内容区挤出屏幕");
+    expect("布局契约: 应急卡保持紧凑尺寸且内容区可滚动",
       !!panelRule && /\bheight\s*:\s*\d+px\s*;/.test(panelRule[1])
         && !!bodyRule && /height\s*:\s*fill-parent-flow\(1\.0\)/.test(bodyRule[1])
         && /overflow\s*:\s*squish scroll/.test(bodyRule[1]),
       "面板高度或内容区滚动约束缺失");
-    expect("布局契约: 保存按钮文字必须水平和垂直居中",
-      !!saveLabelRule && /horizontal-align\s*:\s*center/.test(saveLabelRule[1])
-        && /vertical-align\s*:\s*center/.test(saveLabelRule[1]),
-      "保存按钮文字可能贴在左上角");
+    expect("布局契约: 关闭按钮文字必须水平和垂直居中",
+      !!closeLabelRule && /horizontal-align\s*:\s*center/.test(closeLabelRule[1])
+        && /vertical-align\s*:\s*center/.test(closeLabelRule[1]),
+      "关闭按钮文字可能贴在左上角");
+    expect("布局契约: 应急卡应给出网页工作台指引",
+      xml.indexOf("localhost:8791/settings") !== -1, "缺少网页配置入口提示");
   }
   const ours = [];
   for (const name of layoutHandlers) {
@@ -580,7 +581,7 @@ section("自检钩子", function () {
   // sep 用桥真正发的单字母码 p/f/s（p=pipe），面板据此选出分隔符。
   const compact = {
     ok: true, up: true, recv: true, send: true, disp: "bilingual", out: "bilingual",
-    hover: true, trig: "double_space", keep: "-1", gloss: true, sep: "p",
+    hover: true, trig: "double_space", keep: "-1", gloss: true, sep: "p", bt: "n4",
     prv: "d", model: "deepseek-flash", keySet: false, persisted: true,
     req: 7, hit: 3, latIn: 812, latOut: 210, vram: -1, loaded: true,
   };
@@ -639,7 +640,16 @@ section("识别层", function () {
     r6.queued.indexOf("he is low") !== -1, r6.out);
   expect("识别层: 气泡行的 surface 要是 bubble", r6.out.indexOf('"s":"bubble"') !== -1, r6.out);
   bubbleRowForAttach = bub;
-  note("识别层：别人说话会翻、自己发的跳过、Ping 跳过、同句只排一次、重复扫描 (+0)、气泡认得出");
+
+  // ⑦ 亚服高频多语：含汉字日文与韩文必须被识别并排进翻译，不能误判为中文跳过
+  const jaRow = buildChatRow(chatBox, { sender: "JP", text: "中路助けて" });
+  const koRow = buildChatRow(chatBox, { sender: "KR", text: "미드 비었음" });
+  const r7 = rowsReport("识别-日韩语");
+  expect("识别层: 含汉字的日文消息不能误判为中文，必须排进翻译",
+    r7.queued.indexOf("中路助けて") !== -1, r7.out + " / " + probeRow(jaRow.row));
+  expect("识别层: 韩文消息必须排进翻译",
+    r7.queued.indexOf("미드 비었음") !== -1, r7.out + " / " + probeRow(koRow.row));
+  note("识别层：英/日/韩别人说话会翻、自己发的跳过、Ping 跳过、同句只排一次、重复扫描 (+0)、气泡认得出");
 });
 
 section("新版聊天结构", function () {
@@ -786,10 +796,10 @@ section("翻译中占位", function () {
   expect("占位(气泡): 译文到达后扫描入口读出来仍是纯英文原文",
     out.indexOf('afterProbe={surface=bubble text="mid no"') !== -1, out);
   expect("占位(气泡): 占位必须自带内联底色（透明底 = 白气泡旁边看不见）",
-    out.indexOf('bg="rgba(20, 52, 96, 0.55)"') !== -1, out);
+    out.indexOf('bg="' + BUBBLE_PENDING_BG + '"') !== -1, out);
   expect("占位(气泡): 占位和真译文的底色要不一样（一样就分不出翻没翻好）",
-    out.indexOf('bg="rgba(20, 52, 96, 0.55)"') !== -1
-    && out.indexOf('afterBg="rgba(20, 52, 96, 0.95)"') !== -1, out);
+    out.indexOf('bg="' + BUBBLE_PENDING_BG + '"') !== -1
+    && out.indexOf('afterBg="' + BUBBLE_BG + '"') !== -1, out);
   expect("占位(气泡): 译文到达后要把 .DLChatTranslation 加回来（它和 .DLChatPending 互斥："
     + "同时挂着时真机上内联 color 会被静默丢掉）",
     out.indexOf("afterTransCls=true") !== -1 && out.indexOf("afterCls=false") !== -1, out);
@@ -800,10 +810,10 @@ section("翻译中占位", function () {
   expect("占位(气泡): 翻好之后气泡里不能还留着 ···（否则气泡下面永远挂一行省略号）",
     lbl.length === 0, "还剩 " + lbl.length + " 个: "
     + JSON.stringify(lbl.map((l) => l.text)));
-  // 气泡译文必须自带内联底色这条老约束对占位同样成立：占位也是画在白气泡旁边
-  expect("占位(气泡): 占位标签必须带内联底色（透明底 = 看不见）",
-    /applyBubbleInlineStyle\s*\(\s*label\s*,\s*(!failed|true|false)/.test(jsSource)
-    || /function\s+applyBubbleInlineStyle\s*\(\s*label\s*,\s*pending/.test(jsSource),
+  // 气泡译文必须自带内联底色这条老约束对占位和失败态同样成立
+  expect("占位(气泡): 占位/失败标签必须带内联底色（透明底 = 看不见）",
+    /applyBubbleInlineStyle\s*\(\s*label\s*,\s*(?:failed\s*\?|!failed|true|false|"pending"|"failed")/.test(jsSource)
+    && /function\s+applyBubbleInlineStyle\s*\(\s*label/.test(jsSource),
     "dlchat.js 里没找到（" + jsRef("applyBubbleInlineStyle") + "）");
   // ③ 大厅 / 展开聊天：第三套结构（ChatLineContainer > ChatLine），走"独立标签"那条路。
   //    这一条是为了确认占位不是只在气泡上有效 —— 三个界面都扫，哪个漏了都会静默无反馈。
@@ -848,7 +858,11 @@ section("翻译失败提示", function () {
     out.indexOf("cls=true") !== -1, out);
   expect("失败提示(气泡): 失败提示不能被当成消息原文读回去",
     out.indexOf("clean=true") !== -1, out);
-  note("翻译失败提示：占位原地变『翻译失败』、读行仍干净、到点自动收掉");
+  // 回归守卫：气泡失败态的内联底色必须与正常译文区分开（不能被刷回正常态配色）
+  expect("失败提示(气泡): 失败态内联底色必须与正常译文区分",
+    jsSource.indexOf(BUBBLE_FAIL_BG) !== -1 && BUBBLE_FAIL_BG !== BUBBLE_BG,
+    "failed bg=" + BUBBLE_FAIL_BG);
+  note("翻译失败提示：占位原地变『翻译失败』、三态内联配色分明、读行仍干净、到点自动收掉");
 });
 
 // ================================================================ ⑥·五 错误文案
@@ -930,10 +944,9 @@ section("入口点", function () {
   expect("入口点: 至少要导出并跑通一批零参入口", zeroArg.length >= 8,
     "只有 " + zeroArg.length + " 个: " + zeroArg.join(","));
 
-  // 开关/循环：**布局里绑给这个函数的每个键**都点一遍，而且点完必须真的看得见变化
-  // （键名和脚本里的 CYCLE/本地字段对不上时，点了什么都不会变 —— 那正是"按钮没反应"）
+  // 快捷开关：**布局里绑给 DLChatToggle 的每个键**都点一遍，而且点完必须真的看得见变化
   let boundPoked = 0;
-  for (const name of ["DLChatToggle", "DLChatCycle"]) {
+  for (const name of ["DLChatToggle"]) {
     if (typeof globalThis[name] !== "function") { fail("缺少入口 " + name); continue; }
     const bound = (layoutKeys[name] ? Array.from(layoutKeys[name]) : []).sort();
     for (const key of bound) {
@@ -946,57 +959,47 @@ section("入口点", function () {
         fail("入口 " + name + "('" + key + "') 抛异常: " + e);
         continue;
       }
-      expect("入口 " + name + "('" + key + "'): 布局里绑了这个键，但点了以后设置面板没有任何变化",
+      expect("入口 " + name + "('" + key + "'): 布局里绑了这个键，但点了以后应急卡没有任何变化",
         settingsFingerprint() !== before, "面板指纹没变");
     }
   }
-  // 另一个方向的兜底：布局里没绑、但脚本表里有的键也都点一遍（只要求不抛异常）
-  for (const name of ["DLChatToggle", "DLChatCycle"]) {
-    if (typeof globalThis[name] !== "function") continue;
-    for (const key of pokeKeys) {
-      if (layoutKeys[name] && layoutKeys[name].has(key)) continue;
-      try { globalThis[name](key); poked += 1; } catch (e) {
-        fail("入口 " + name + "('" + key + "') 抛异常: " + e);
-      }
-    }
-  }
-  // 模型下拉项是脚本自己 CreatePanel 出来的：点一下它挂的 onactivate（等价于玩家点模型名）
-  const list = contextPanel.FindChildTraverse("DLChatSetModelList");
-  const modelBtn = list ? list.FindChildTraverse("DLChatModel_0") : null;
-  const modelLabelEl = contextPanel.FindChildTraverse("DLChatSetModelLabel");
-  if (modelBtn && modelBtn._events && typeof modelBtn._events.onactivate === "function") {
-    const nameLabel = labelsUnder(modelBtn)[0];
-    const modelName = nameLabel ? String(nameLabel.text) : "";
-    try { modelBtn._events.onactivate(); poked += 1; } catch (e) {
-      fail("模型下拉项 onactivate 抛异常: " + e);
-    }
-    expect("入口点: 点模型名之后面板上要显示选中的模型",
-      !!modelLabelEl && String(modelLabelEl.text).indexOf(modelName) === 0,
-      "DLChatSetModelLabel=" + JSON.stringify(modelLabelEl ? modelLabelEl.text : null)
-      + " 期望以 " + JSON.stringify(modelName) + " 开头");
-  } else {
-    fail("入口点: 模型列表项没建出来（buildModelList / SetPanelEvent 那条路断了）");
-  }
 
-  // 输入框那条路：聊天命令打开设置；打中文 + 连按触发键送去中→英
-  // 主命令是 /tongyi（游戏内显示名「通译」），/通译、/设置、/cfg 是别名，
-  // 旧的 /dlchat 保留兼容 —— 五个都要能开面板，别名挂掉是静默失效（没人会收到报错）。
+  // 输入框那条路：聊天命令打开应急卡、/ty off|on 快捷暂停/恢复、打中文 + 触发键送去中→英
   var settingsPanel = contextPanel.FindChildTraverse("DLChatSettings");
   const cmdCases = ["/tongyi", "/通译", "/dlchat", "/设置"];
   cmdCases.forEach(function (cmd) {
     if (hasClass(settingsPanel, "DLChatSettingsOpen")
       && typeof globalThis.DLChatCloseSettings === "function") {
-      try { globalThis.DLChatCloseSettings(); runCallbacks(3); } catch (e) {}   // 先关掉，才能验"这次真的开了"
+      try { globalThis.DLChatCloseSettings(); runCallbacks(3); } catch (e) {}
     }
     chatInput.text = cmd;
     runCallbacks(6);
     poked += 1;
-    expect("入口点: 聊天命令 " + cmd + " 要打开设置面板并清空输入框",
+    expect("入口点: 聊天命令 " + cmd + " 要打开应急卡并清空输入框",
       String(chatInput.text) === ""
       && hasClass(settingsPanel, "DLChatSettingsOpen"),
       "输入框=" + JSON.stringify(chatInput.text));
   });
-  chatInput.text = "绕后 小心   ";      // 中文 + 三下空格（channel.hints.trigger 默认 triple_space）
+
+  // /ty off 与 /ty on 快捷开关（免唤鼠标）
+  const recvLbl = contextPanel.FindChildTraverse("DLChatSet_receive_l");
+  const sendLbl = contextPanel.FindChildTraverse("DLChatSet_send_l");
+  chatInput.text = "/ty off";
+  runCallbacks(6);
+  poked += 1;
+  expect("入口点: /ty off 要清空输入框并关闭收发开关",
+    String(chatInput.text) === "" && String(recvLbl && recvLbl.text) === "关"
+      && String(sendLbl && sendLbl.text) === "关",
+    "recv=" + (recvLbl && recvLbl.text) + " send=" + (sendLbl && sendLbl.text));
+  chatInput.text = "/ty on";
+  runCallbacks(6);
+  poked += 1;
+  expect("入口点: /ty on 要清空输入框并恢复收发开关",
+    String(chatInput.text) === "" && String(recvLbl && recvLbl.text) === "开"
+      && String(sendLbl && sendLbl.text) === "开",
+    "recv=" + (recvLbl && recvLbl.text) + " send=" + (sendLbl && sendLbl.text));
+
+  chatInput.text = "绕后 小心   ";
   runCallbacks(6);
   const statusEl = contextPanel.FindChildTraverse("DLChatStatus");
   expect("入口点: 中文 + 触发键要进翻译（状态行应显示翻译中）",
@@ -1004,8 +1007,7 @@ section("入口点", function () {
     "DLChatStatus=" + JSON.stringify(statusEl ? statusEl.text : null));
   chatInput.text = "";
   expect("入口点: 至少要点到一批入口", poked >= 10, "只点到 " + poked + " 个");
-  note("入口点：" + poked + " 个入口（零参入口 + 布局里每个设置键的开关/循环 + 模型下拉项 + "
-    + "/tongyi 命令与中文触发）全部无异常");
+  note("入口点：" + poked + " 个入口（零参入口 + 快捷收发开关 + /tongyi & /ty on|off 命令与中文触发）全部无异常");
 });
 
 // ================================================================ ⑨ 样式守卫

@@ -5,12 +5,10 @@
 	基线为 Build 25614556（2026-09-30）。除标注 [通译] 的扩展外保留官方结构；
 	官方结构更新时，重新反解并同步 tests/fixtures 中的基线，构建前校验模板兼容性。
 
-	游戏的聊天行是 C++ 侧按 <snippets> 里的模板实例化出来的，所以这里只负责：
-	  · 挂上我们自己的样式与脚本
-	  · 声明一个隐藏 HTML 面板当作"和本地 Python 桥通信"的通道
-	    （Deadlock 移除了 $.AsyncWebRequest，运行时 CreatePanel("HTML") 也拿不到可用面板，
-	      必须在布局里用 <HTML> 标签声明 —— 这是实测踩出来的两个硬约束）
-	  · 放一个状态标签，把桥的连接状态/转换结果就地显示给玩家
+	职责分离：
+	  · 全部配置项（引擎/模型/Key/语言/分隔符/上下文/气泡样式）统一收口至浏览器工作台
+	    http://localhost:8791/settings，保存后经心跳自动同步进游戏；
+	  · 游戏内仅保留极简「对局应急卡」（收发总开关、重译最近、最近译文、诊断与网页指引）。
 -->
 <root>
 	<styles>
@@ -78,171 +76,75 @@
 		<Panel id="ChatControls">
 			<Label id="ChatTargetLabel" text="#citadel_chat_placeholder" />
 			<TextEntry id="ChatInput" oninputsubmit="CitadelChatInputSubmitted();" onblur="CitadelChatInputBlur();" placeholder="" maxchars="1024" />
-			<!-- [通译] 状态灯 + 设置入口：就放在输入框同一行，不占额外空间 -->
+			<!-- [通译] 状态灯 + 快捷应急入口：就放在输入框同一行，不占额外空间 -->
 			<Panel id="DLChatDot" class="DLChatDot" hittest="false" />
 			<Button id="DLChatGear" class="DLChatGear" onactivate="DLChatOpenSettings();">
-				<Label text="设置" />
+				<Label text="通译" />
 			</Button>
 		</Panel>
 		<!-- [通译] 与本地桥通信的隐藏面板 -->
 		<HTML id="DLChatBridge" class="DLChatBridge" />
 
-		<!-- [通译] 游戏内设置面板。交互以鼠标为主（对局里可能没有指针，
-		     所以每一整行也可点，按钮都能点；键盘只在个别版本可用，不作为主路径）。
-		     开关/循环全部本地即时生效，只有「保存并生效」和「试翻」会走网络。 -->
+		<!-- [通译] 极简对局应急卡（368x316，Deadlock Occult Noir）。
+		     完整配置全部在浏览器 http://localhost:8791/settings，游戏内只留高频应急动作。 -->
 		<Panel id="DLChatSettings" class="DLChatSettings" hittest="true">
 			<Panel class="DLChatSetHeader">
 				<Panel class="DLChatSetBrand">
 					<Label class="DLChatSetEyebrow" text="TONGYI / DEADLOCK" />
-					<Label class="DLChatSetTitle" text="聊天翻译" />
-					<Label class="DLChatSetSubtitle" text="对局内快速调整，保存后立即生效" />
+					<Label class="DLChatSetTitle" text="通译 · 对局控制" />
 				</Panel>
-				<Panel class="DLChatSetHeaderActions">
-					<Button id="DLChatSetSave" class="DLChatBtnPrimary" onactivate="DLChatSaveSettings();">
-						<Label id="DLChatSetSaveLabel" text="保存设置" />
-					</Button>
-					<Button id="DLChatSetClose" class="DLChatSetClose" onactivate="DLChatCloseSettings();">
-						<Label text="关闭" />
-					</Button>
-				</Panel>
+				<Button id="DLChatSetClose" class="DLChatSetClose" onactivate="DLChatCloseSettings();">
+					<Label text="关闭" />
+				</Button>
 			</Panel>
 
 			<Panel class="DLChatSetBody">
 				<Panel class="DLChatSetSection DLChatSetSectionPrimary">
 					<Panel class="DLChatSetSectionHead">
-						<Label class="DLChatSetSectionTitle" text="收与发" />
-						<Label class="DLChatSetSectionHint" text="两条翻译方向独立控制" />
+						<Label class="DLChatSetSectionTitle" text="快捷开关" />
+						<Label class="DLChatSetSectionHint" text="点击即刻生效 · 亦可用 /ty on|off" />
 					</Panel>
-				<Panel id="DLChatSetRow1" class="DLChatSetRow" onmouseactivate="DLChatToggle('receive_enabled');">
-					<Label class="DLChatSetKey" text="收到的消息 · 英 → 中" />
-					<Button id="DLChatSet_receive" class="DLChatSetVal" onactivate="DLChatToggle('receive_enabled');">
-						<Label id="DLChatSet_receive_l" text="开" />
-					</Button>
-				</Panel>
-				<Panel id="DLChatSetRow2" class="DLChatSetRow" onmouseactivate="DLChatToggle('send_enabled');">
-					<Label class="DLChatSetKey" text="我的输入 · 中 → 英" />
-					<Button id="DLChatSet_send" class="DLChatSetVal" onactivate="DLChatToggle('send_enabled');">
-						<Label id="DLChatSet_send_l" text="开" />
-					</Button>
-				</Panel>
-				</Panel>
-				<Panel class="DLChatSetSection">
-					<Panel class="DLChatSetSectionHead">
-						<Label class="DLChatSetSectionTitle" text="聊天呈现" />
-						<Label class="DLChatSetSectionHint" text="选择译文的样子与触发方式" />
+					<Panel id="DLChatSetRow1" class="DLChatSetRow" onmouseactivate="DLChatToggle('receive_enabled');">
+						<Label class="DLChatSetKey" text="收到的消息 · 外语 → 简中" />
+						<Button id="DLChatSet_receive" class="DLChatSetVal" onactivate="DLChatToggle('receive_enabled');">
+							<Label id="DLChatSet_receive_l" text="开" />
+						</Button>
 					</Panel>
-				<Panel id="DLChatSetRow3" class="DLChatSetRow" onmouseactivate="DLChatCycle('display_mode');">
-					<Label class="DLChatSetKey" text="译文显示（收到的消息）" />
-					<Button id="DLChatSet_display" class="DLChatSetVal" onactivate="DLChatCycle('display_mode');">
-						<Label id="DLChatSet_display_l" text="双语" />
-					</Button>
-				</Panel>
-				<!-- [dlchat] 我打出去的消息：只发英文，还是中英都留在输入框里一起发 -->
-				<Panel id="DLChatSetRowOut" class="DLChatSetRow" onmouseactivate="DLChatCycle('outgoing_mode');">
-					<Label class="DLChatSetKey" text="我发出去的消息" />
-					<Button id="DLChatSet_outgoing" class="DLChatSetVal" onactivate="DLChatCycle('outgoing_mode');">
-						<Label id="DLChatSet_outgoing_l" text="中英都发" />
-					</Button>
-				</Panel>
-				<!-- [dlchat] 双语模式下中英之间拼什么。三种都留出来：竖线在游戏字体里
-				     到底渲染成什么样只能进游戏看，不对就点一下换下一个。 -->
-				<Panel id="DLChatSetRowSep" class="DLChatSetRow" onmouseactivate="DLChatCycle('separator');">
-					<Label class="DLChatSetKey" text="中英之间的分隔符" />
-					<Button id="DLChatSet_sep" class="DLChatSetVal" onactivate="DLChatCycle('separator');">
-						<Label id="DLChatSet_sep_l" text="中文 | 英文" />
-					</Button>
-				</Panel>
-				<Panel id="DLChatSetRow4" class="DLChatSetRow" onmouseactivate="DLChatToggle('show_original_on_hover');">
-					<Label class="DLChatSetKey" text="悬停显示英文原文（双语模式下无效）" />
-					<Button id="DLChatSet_hover" class="DLChatSetVal" onactivate="DLChatToggle('show_original_on_hover');">
-						<Label id="DLChatSet_hover_l" text="开" />
-					</Button>
-				</Panel>
-				<Panel id="DLChatSetRow5" class="DLChatSetRow" onmouseactivate="DLChatCycle('trigger');">
-					<Label class="DLChatSetKey" text="触发键" />
-					<Button id="DLChatSet_trigger" class="DLChatSetVal" onactivate="DLChatCycle('trigger');">
-						<Label id="DLChatSet_trigger_l" text="两下空格" />
-					</Button>
-				</Panel>
-				<!-- [dlchat] 上下文轮数：短句消歧（"on him"/"no" 这类没有上句就没法翻）。
-				     0 = 每句独立（最省 token）；1 = 记住刚过去那一句（默认）；2 = 再往前一句。
-				     只作用于"收到的消息"方向 —— 自己要说的话不需要屏幕上别人的历史。 -->
-				<Panel id="DLChatSetRowCtx" class="DLChatSetRow" onmouseactivate="DLChatCycle('context_rounds');">
-					<Label class="DLChatSetKey" text="上下文（收到的消息）" />
-					<Button id="DLChatSet_ctx" class="DLChatSetVal" onactivate="DLChatCycle('context_rounds');">
-						<Label id="DLChatSet_ctx_l" text="带 1 轮（推荐）" />
-					</Button>
-				</Panel>
-				</Panel>
-				<Panel class="DLChatSetSection">
-					<Panel class="DLChatSetSectionHead">
-						<Label class="DLChatSetSectionTitle" text="翻译引擎" />
-						<Label class="DLChatSetSectionHint" text="本地运行或使用云端服务" />
+					<Panel id="DLChatSetRow2" class="DLChatSetRow DLChatSetRowLast" onmouseactivate="DLChatToggle('send_enabled');">
+						<Label class="DLChatSetKey" text="我的输入 · 中文 → 英文" />
+						<Button id="DLChatSet_send" class="DLChatSetVal" onactivate="DLChatToggle('send_enabled');">
+							<Label id="DLChatSet_send_l" text="开" />
+						</Button>
 					</Panel>
-				<!-- [dlchat] 翻译来源：本地 Ollama（不出网）/ DeepSeek 云端（聊天内容会出网）。
-				     放在「模型常驻」之前：来源决定下面那个模型列表里有什么，也决定常驻有没有意义。 -->
-				<Panel id="DLChatSetRowProvider" class="DLChatSetRow" onmouseactivate="DLChatCycle('provider');">
-					<Label class="DLChatSetKey" text="翻译来源" />
-					<Button id="DLChatSet_provider" class="DLChatSetVal" onactivate="DLChatCycle('provider');">
-						<Label id="DLChatSet_provider_l" text="本地 Ollama" />
-					</Button>
-				</Panel>
-				<Panel id="DLChatSetRow6" class="DLChatSetRow" onmouseactivate="DLChatCycle('keep_alive');">
-					<Label class="DLChatSetKey" text="模型常驻" />
-					<Button id="DLChatSet_keep" class="DLChatSetVal" onactivate="DLChatCycle('keep_alive');">
-						<Label id="DLChatSet_keep_l" text="60m" />
-					</Button>
-				</Panel>
-				<Panel id="DLChatSetRow7" class="DLChatSetRow" onmouseactivate="DLChatToggle('glossary');">
-					<Label class="DLChatSetKey" text="术语表（英雄/物品名保护）" />
-					<Button id="DLChatSet_glossary" class="DLChatSetVal" onactivate="DLChatToggle('glossary');">
-						<Label id="DLChatSet_glossary_l" text="开" />
-					</Button>
-				</Panel>
-
-				<!-- [dlchat] 模型下拉：引擎没有原生 DropDown（layout.xsd 里查过了），
-				     所以用 Button + 列表自己做。全是已验证可点的 Button，只依赖鼠标。 -->
-				<Panel class="DLChatSetRow DLChatSetRowTall">
-					<Label class="DLChatSetKey" text="翻译模型" />
-					<Button id="DLChatSetModelBtn" class="DLChatSetVal DLChatSetModelBtn"
-					        onactivate="DLChatToggleModels();">
-						<Label id="DLChatSetModelLabel" text="读取中…" />
-					</Button>
-				</Panel>
-				<Panel id="DLChatSetModelList" class="DLChatSetModelList" />
 				</Panel>
 
 				<Panel class="DLChatSetSection DLChatSetDiagnostics">
 					<Panel class="DLChatSetSectionHead">
-						<Label class="DLChatSetSectionTitle" text="连接与诊断" />
+						<Label class="DLChatSetSectionTitle" text="状态与记录" />
+						<Label class="DLChatSetSectionHint" text="自动同步网页配置" />
 					</Panel>
-					<Label id="DLChatSetStatus" class="DLChatSetStatus" text="读取中…" />
+					<Label id="DLChatSetStatus" class="DLChatSetStatus" text="读取状态…" />
 					<Label id="DLChatSetTest" class="DLChatSetTest" text="" />
-				<!-- [dlchat] 最近一次失败的原因：状态行那句提示几秒就没了，打团时根本
-				     顾不上看。这一行留着，直到下一次翻译成功才消失 —— 否则你只知道
-				     "刚才没翻出来"，不知道是没配 Key、被限流、还是桥没开。 -->
-				<Panel id="DLChatSetFailRow" class="DLChatSetRow DLChatSetFailRow">
-					<Label class="DLChatSetKey" text="最近错误" />
-					<Label id="DLChatSetFail" class="DLChatSetFailText" text="" />
-				</Panel>
+					<Panel id="DLChatSetFailRow" class="DLChatSetRow DLChatSetFailRow DLChatRowHidden">
+						<Label class="DLChatSetKey" text="最近错误" />
+						<Label id="DLChatSetFail" class="DLChatSetFailText" text="" />
+					</Panel>
+					<Label id="DLChatSetWebHint" class="DLChatSetWebHint" text="完整配置与样式预览：http://localhost:8791/settings" />
 				</Panel>
 			</Panel>
 
 			<Panel class="DLChatSetFooter">
 				<Button id="DLChatSetTestBtn" class="DLChatBtn" onactivate="DLChatTestSettings();">
-					<Label text="试翻一句" />
+					<Label text="试翻" />
 				</Button>
-				<!-- [dlchat] 翻错了/超时了的补救手段（桌面版有 Alt+R，mod 之前没有） -->
 				<Button id="DLChatSetRetranslate" class="DLChatBtn" onactivate="DLChatRetranslateLast();">
-					<Label text="重译最近一条" />
+					<Label text="重译最近" />
 				</Button>
-				<!-- [dlchat] 消息 10 秒就淡出了，翻错了/当时没顾上看就再也找不回来。
-				     这个按钮把本次对局里翻过的最近若干条列在状态区，可以事后回看。 -->
 				<Button id="DLChatSetHistory" class="DLChatBtn" onactivate="DLChatShowHistory();">
 					<Label text="最近译文" />
 				</Button>
 				<Button id="DLChatSetReload" class="DLChatBtn" onactivate="DLChatReloadSettings();">
-					<Label text="重新读取" />
+					<Label text="刷新" />
 				</Button>
 			</Panel>
 		</Panel>

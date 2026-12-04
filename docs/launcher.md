@@ -80,7 +80,18 @@ pythonw -m dlchat.launcher %command%
 
 （`pythonw` = 不弹控制台窗口。用 `python` 会闪一个黑框，功能一样。）
 
-## 打包（发给别人时）
+## 一键打包（推荐）
+
+双击根目录的 `build_release.bat`，或命令行运行：
+
+```powershell
+python scripts\build_all.py                 # 完整打包（单测 + mod VPK + 桥 exe + 玩家 ZIP + SHA-256）
+python scripts\build_all.py --skip-tests    # 跳过 Python 单测，快速重打
+```
+
+它会自动完成全部步骤并产出 `build\tongyi-players.zip`、`build\tongyi-players.zip.sha256`、`build\tongyi-pak01_dir.vpk` 以及 `build\tongyi-launch\`。
+
+## 分步打包（排查时）
 
 ```powershell
 python -m PyInstaller --clean --noconfirm --distpath build/.work --workpath build/.work/pyinstaller packaging\bridge.spec

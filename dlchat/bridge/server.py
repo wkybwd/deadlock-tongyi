@@ -109,18 +109,48 @@ def fit_translation(text: str, direction: str) -> tuple[str, bool]:
     return head.rstrip() + TRUNCATION_SUFFIX, True
 
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
-# 非拉丁字母的语言（亚服/欧服混排里俄语很常见）。以前这些消息在 mod 侧就被丢掉，
-# 或者被当成英文送进"英译中"的提示词 —— 两者都是静默失败。
+# 非拉丁字母的语言（亚服/欧服混排里俄/日/韩/希/泰都很常见）。
+# ⚠ 假名（日文）和谚文（韩文）必须在汉字之前判断：日文常含汉字（如「中路助けて」），
+# 先查 CJK 会把日文误判成中文从而静默跳过。
+KANA_RE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff]")
+HANGUL_RE = re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]")
 CYRILLIC_RE = re.compile(r"[\u0400-\u04ff]")
 GREEK_RE = re.compile(r"[\u0370-\u03ff]")
+THAI_RE = re.compile(r"[\u0e00-\u0e7f]")
+_FOREIGN_LANGS = ("ru", "ja", "ko", "el", "th")
 
 # 来源在游戏通道里的单字母编码（字段名和取值都要短，见 settings_view 的注释）
 _PROVIDER_CODE = {"local": "l", "deepseek": "d", "openai": "o"}
 _PROVIDER_BY_CODE = {v: k for k, v in _PROVIDER_CODE.items()}
 
 # 双语分隔符的单字母编码（同样是为了省标题通道的长度）
-_SEPARATOR_CODE = {"pipe": "p", "full": "f", "space": "s"}
+_SEPARATOR_CODE = {"pipe": "p", "full": "f", "dot": "d", "arrow": "a", "space": "s"}
 _SEPARATOR_BY_CODE = {v: k for k, v in _SEPARATOR_CODE.items()}
+
+# 气泡视觉主题与字号的紧凑编码（如 "n4" = noir + 14px，仅占 2 字符）
+_BUBBLE_THEME_CODE = {"noir": "n", "soul": "s", "parchment": "p"}
+_BUBBLE_THEME_BY_CODE = {v: k for k, v in _BUBBLE_THEME_CODE.items()}
+
+
+def encode_bubble_style(theme: str, font_size: int) -> str:
+    """把 (气泡主题, 字号 13..16) 压成 2 字符短码，例如 'n4'。"""
+    code = _BUBBLE_THEME_CODE.get(theme, "n")
+    clamped = max(13, min(16, int(font_size or 14)))
+    return f"{code}{clamped - 10}"
+
+
+def decode_bubble_style(raw: Any) -> tuple[str | None, int | None]:
+    """解开短码（如 'n4'）或完整主题名；认不出的部分返回 None。"""
+    text = str(raw or "").strip().lower()
+    if not text:
+        return None, None
+    if text in _BUBBLE_THEME_CODE:
+        return text, None
+    theme = _BUBBLE_THEME_BY_CODE.get(text[0])
+    size: int | None = None
+    if len(text) == 2 and text[1] in "3456":
+        size = 10 + int(text[1])
+    return theme, size
 
 
 def decode_separator(raw: Any) -> str | None:
@@ -329,7 +359,7 @@ class BridgeApp:
         # "model is required" —— 玩家看不懂，也猜不到要回面板点一下模型。
         if not (self.settings.model or "").strip():
             return {"ok": False,
-                    "error": "还没选翻译模型：聊天框输入 /tongyi 打开面板 → 点「翻译模型」选一个",
+                    "error": "还没选翻译模型：浏览器打开 http://localhost:8791/settings 选择翻译模型",
                     **self._ui_hints()}
 
         started = time.perf_counter()
@@ -394,6 +424,9 @@ class BridgeApp:
             "trigger": self.settings.trigger,
             # 双语模式下中英之间拼什么（mod 拼输入框那串字时用它）
             "separator": separator_text(self.settings.separator),
+            # 气泡主题与字号（单短码如 "n4"，节省通道字节并免重打包实时生效）
+            "bt": encode_bubble_style(self.settings.bubble_theme,
+                                      self.settings.bubble_font_size),
             # 翻译来源 + 密钥是否配好：mod 的面板据此显示"云端（缺 Key）"并点出来
             "provider": self.settings.provider,
             "keySet": is_key_set(self.settings),
@@ -435,8 +468,11 @@ class BridgeApp:
                 "model": view["model"],
                 # 来源用单字母码 "l"/"d"/"o"：见 COMPACT_SOFT_LIMIT 上面的注释
                 "prv": _PROVIDER_CODE.get(self.settings.provider, "o"),
-                # 双语模式中英之间拼什么（"p" 竖线 / "f" 全角竖线 / "s" 空格）
+                # 双语模式中英之间拼什么（"p" 竖线 / "f" 全角 / "d" 轻点 / "a" 箭头 / "s" 空格）
                 "sep": _SEPARATOR_CODE.get(self.settings.separator, "p"),
+                # 气泡视觉预设 + 字号短码（如 "n4" = 墨曜暖金 14px）
+                "bt": encode_bubble_style(self.settings.bubble_theme,
+                                          self.settings.bubble_font_size),
                 # 云端没配密钥时面板要明说（这一个字符组的代价换"少走一趟弯路"）
                 "keySet": is_key_set(self.settings),
                 "persisted": settings_path().exists(),
@@ -445,11 +481,19 @@ class BridgeApp:
                 "latIn": lat.get("en->zh", 0),
                 "latOut": lat.get("zh->en", 0),
                 "vram": be.get("vramPercent", -1),
-                "loaded": be.get("modelLoaded", None),
             }
+            if be.get("modelLoaded") is not None:
+                payload["loaded"] = be.get("modelLoaded")
             return _fit_compact(payload)
         view["models"] = self.local_models().get("models", [])
         view["backend"] = self.backend_status()
+        view["resource"]["glossary"] = {
+            "terms": len(self.glossary.terms),
+            "phrases": len(self.glossary.phrases),
+            "phrasesZh": len(self.glossary.phrases_zh),
+            "slang": len(self.glossary.slang),
+            "keep": len(self.glossary.keep),
+        }
         view["ok"] = True
         return view
 
@@ -461,11 +505,9 @@ class BridgeApp:
             new = load_settings(self.cfg)
         else:
             raw = self.settings.model_dump()
-            # 空密钥**不落盘**：AppSettings.api_key 的语义是"没配过就去读 config.yaml"
-            # （含 ${ENV} 展开），所以存一个 "" 进去、回读时又变成 config 里的值，
-            # 会被下面那道"回读校验"判成 settings_not_persisted（真机上就是
-            # "保存失败"，其实什么都没坏）。留空 = 保留当前生效值。
-            if not str(payload.get("api_key") or "").strip():
+            # 显式清空密钥（网页端「清空」按钮用）；普通保存时留空 = 保留当前生效值。
+            clear_key = bool(payload.get("clear_api_key"))
+            if not clear_key and not str(payload.get("api_key") or "").strip():
                 payload = {k: v for k, v in payload.items() if k != "api_key"}
             # mod 面板把来源发成单字母码。**必须先把 payload 里那个键取出来**：
             # raw 里本来就有 provider 字段（当前生效值），如果只是"payload 有的键拷进 raw"，
@@ -474,24 +516,47 @@ class BridgeApp:
             want_provider = decode_provider(payload.get("prv")
                                             or payload.get("pv")
                                             or payload.get("provider"))
+            explicit_base = str(payload.get("base_url") or "").strip()
+            explicit_model = str(payload.get("model") or "").strip()
             for key, value in payload.items():
                 if key in raw:
                     raw[key] = value
+            if clear_key:
+                raw["api_key"] = ""
+            # 短键解码（兼容游戏面板发的单字母/双字符短码）
+            if "sep" in payload and "separator" not in payload:
+                dec_sep = decode_separator(payload.get("sep"))
+                if dec_sep:
+                    raw["separator"] = dec_sep
+            if "bt" in payload:
+                bt_theme, bt_size = decode_bubble_style(payload.get("bt"))
+                if bt_theme and "bubble_theme" not in payload:
+                    raw["bubble_theme"] = bt_theme
+                if bt_size and "bubble_font_size" not in payload:
+                    raw["bubble_font_size"] = bt_size
             if want_provider:
                 raw["provider"] = want_provider
-                raw["base_url"] = ((PROVIDERS.get(want_provider) or {}).get("base_url")
-                                   or raw.get("base_url", ""))
+                if explicit_base:
+                    raw["base_url"] = explicit_base
+                elif want_provider != self.settings.provider or not raw.get("base_url"):
+                    raw["base_url"] = ((PROVIDERS.get(want_provider) or {}).get("base_url")
+                                       or raw.get("base_url", ""))
                 # 换了来源之后，原来那个模型名多半在新来源里不存在（本地那串
                 # hf.co/tencent/... 发给云端只会换回一个看不懂的报错），换成该来源第一个。
+                # 自定义 OpenAI 兼容端点（openai）允许任意自定义模型名，不能拿 Ollama 列表盖掉。
                 preset = provider_models(want_provider)
-                if raw.get("model") not in preset:
+                if want_provider == "openai":
+                    if explicit_model:
+                        raw["model"] = explicit_model
+                elif raw.get("model") not in preset:
                     if preset:
                         raw["model"] = preset[0]
-                    else:
+                    elif want_provider == "local":
                         # 本地 Ollama 没有固定清单：问一下它装了哪些模型，取第一个。
                         # 留空的话，下一次翻译会直接 400 "model is required"。
                         raw["model"] = (self._ollama_models(
-                            (PROVIDERS.get("local") or {}).get("base_url") or "")
+                            raw.get("base_url")
+                            or (PROVIDERS.get("local") or {}).get("base_url") or "")
                             or [""])[0]
             try:
                 new = AppSettings(**raw)
@@ -553,8 +618,9 @@ class BridgeApp:
         except Exception:  # noqa: BLE001
             pass
 
-    def settings_test(self, text: str = "he is low, dive him") -> dict[str, Any]:
-        """设置页的"试翻一句"：两个方向各来一次，带延迟。"""
+    def settings_test(self, text: str = "he is low, dive him",
+                      source: str = "auto", target: str = "") -> dict[str, Any]:
+        """设置页的"试翻一句"：默认双向各来一次，也支持网页沙盒任意语种试翻。"""
         out: dict[str, Any] = {"ok": True, "provider": self.settings.provider,
                                "model": self.settings.model}
         if not is_key_set(self.settings):
@@ -566,8 +632,11 @@ class BridgeApp:
             return {"ok": False, "error": "API Key 未配置", "keySet": False,
                     "hint": out["hint"], "provider": self.settings.provider,
                     "model": self.settings.model}
+        detected = self._detect_language(text)
+        eff_target = target or ("en" if detected == "zh" else "zh-Hans")
+        direction = "zh->en" if eff_target.lower().startswith("en") else "en->zh"
         t0 = time.perf_counter()
-        fwd = self.translate(text, "en", "zh-Hans")
+        fwd = self.translate(text, source or "auto", eff_target)
         out["ms"] = round((time.perf_counter() - t0) * 1000)
         if not fwd.get("ok"):
             return {"ok": False, "error": fwd.get("error", "unknown"),
@@ -575,8 +644,13 @@ class BridgeApp:
                     "model": self.settings.model,
                     "keySet": is_key_set(self.settings)}
         out["translation"] = fwd.get("translation")
+        out["detectedLanguage"] = fwd.get("detectedLanguage") or detected
+        out["direction"] = direction
+        out["terms"] = [f"{s}={d}" for s, d in self.glossary.terms_for(text, direction, limit=6)]
         t1 = time.perf_counter()
-        back = self.translate("他残血，上", "zh", "en")
+        back_src = "he is low, dive him" if direction == "zh->en" else "他残血，上"
+        back_tgt = "zh-Hans" if direction == "zh->en" else "en"
+        back = self.translate(back_src, "auto", back_tgt)
         out["backMs"] = round((time.perf_counter() - t1) * 1000)
         out["back"] = back.get("translation") if back.get("ok") else back.get("error")
         return out
@@ -764,6 +838,17 @@ class BridgeApp:
             "model": self.settings.model,
             "providerLabel": provider_label(self.settings.provider),
             "keySet": is_key_set(self.settings),
+            # 附带轻量渲染提示：浏览器工作台保存后，游戏内每 15s 心跳自动热同步
+            # （气泡主题/字号、分隔符、触发键、收发开关无需重启游戏或重打 VPK）。
+            "displayMode": self.settings.display_mode,
+            "showOriginal": self.settings.show_original_on_hover,
+            "outgoingMode": self.settings.outgoing_mode,
+            "receiveEnabled": self.settings.receive_enabled,
+            "sendEnabled": self.settings.send_enabled,
+            "trigger": self.settings.trigger,
+            "separator": separator_text(self.settings.separator),
+            "bt": encode_bubble_style(self.settings.bubble_theme,
+                                      self.settings.bubble_font_size),
             # 健康检查必须立即返回；显存信息在读取设置时单独探测。
             "backend": {},
             "glossary": {"terms": len(self.glossary.terms),
@@ -808,10 +893,10 @@ class BridgeApp:
     def _detected(direction: str, src_lang: str = "") -> str:
         """回包里的 detectedLanguage。
 
-        以前这里是"按方向猜"（en->zh 一律报 en），俄语消息会被报成英文 ——
+        以前这里是"按方向猜"（en->zh 一律报 en），俄语/日语/韩语消息会被报成英文 ——
         面板上的"检测语言"是假的，排查时会把人带偏。现在优先用真检测结果。
         """
-        if src_lang in ("zh", "en", "ru", "el"):
+        if src_lang in ("zh", "en", *_FOREIGN_LANGS):
             return src_lang
         return "en" if direction == "en->zh" else "zh"
 
@@ -819,15 +904,25 @@ class BridgeApp:
     def _detect_language(text: str) -> str:
         """按字面判断源语言，给提示词和方向用。
 
-        返回 "zh" / "ru" / "el" / "en"。判断顺序很重要：中文优先（汉字最独特），
-        其次是西里尔/希腊字母，剩下的当英文。
+        返回 "ja" / "ko" / "zh" / "ru" / "el" / "th" / "en"。
+        判断顺序很重要：
+          1. 假名（日文）与谚文（韩文）必须在纯汉字之前 —— 含汉字的日文（如「中路助けて」）
+             若先查汉字会被误判成中文从而静默跳过；
+          2. 纯汉字（含中英混排「上 mid」）判成中文；
+          3. 其次是西里尔 / 希腊 / 泰文，剩下的当英文。
         """
+        if KANA_RE.search(text):
+            return "ja"
+        if HANGUL_RE.search(text):
+            return "ko"
         if CJK_RE.search(text):
             return "zh"
         if CYRILLIC_RE.search(text):
             return "ru"
         if GREEK_RE.search(text):
             return "el"
+        if THAI_RE.search(text):
+            return "th"
         return "en"
 
     @staticmethod
@@ -840,15 +935,15 @@ class BridgeApp:
             return None if want_zh else "zh->en"
         if src.startswith("en"):
             return "en->zh" if want_zh else None
-        # 俄语/希腊语：目标不是中文时没有对应的提示词，直接原样返回（不硬翻）
-        if src.startswith(("ru", "el")):
+        # 俄/日/韩/希/泰：目标不是中文时没有对应的提示词，直接原样返回（不硬翻）
+        if src.startswith(_FOREIGN_LANGS):
             return "en->zh" if want_zh else None
-        # auto：按文本自己判断（汉字最独特，其次西里尔/希腊，剩下当英文）
+        # auto：按文本自己判断（假名/谚文优先于汉字，其次西里尔/希腊/泰文，剩下当英文）
         if src == "auto":
             detected = BridgeApp._detect_language(text)
             if detected == "zh":
                 return None if want_zh else "zh->en"
-            if detected in ("ru", "el"):
+            if detected in _FOREIGN_LANGS:
                 return "en->zh" if want_zh else None
         return "en->zh" if want_zh else None
 
@@ -1154,7 +1249,14 @@ def _api_result(app: BridgeApp, path: str, query: dict[str, list[str]], body: An
             return app.update_settings(payload), 200
         if path == "/api/v1/settings/test":
             payload = _Handler._body_from_query(query, body, path) or {}
-            return app.settings_test(str(payload.get("text") or "he is low, dive him")), 200
+            text = str(payload.get("text") or "he is low, dive him")
+            if "source" in payload or "target" in payload:
+                return app.settings_test(
+                    text,
+                    source=str(payload.get("source") or "auto"),
+                    target=str(payload.get("target") or ""),
+                ), 200
+            return app.settings_test(text), 200
         if path == "/api/v1/models":
             payload = _Handler._body_from_query(query, body, path) or {}
             raw = payload.get("provider") or payload.get("prv") or payload.get("pv")

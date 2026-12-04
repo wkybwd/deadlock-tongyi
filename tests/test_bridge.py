@@ -14,8 +14,9 @@ from pathlib import Path
 from unittest import mock
 
 from dlchat import paths as dlchat_paths
-from dlchat.bridge.server import (BridgeApp, BridgeServer, bridge_page, decode_provider,
-                                  decode_separator)
+from dlchat.bridge.server import (BridgeApp, BridgeServer, bridge_page,
+                                  decode_bubble_style, decode_provider,
+                                  decode_separator, encode_bubble_style)
 from dlchat.config import Config
 from dlchat.settings import AppSettings, settings_path
 
@@ -154,13 +155,28 @@ class DirectionTest(unittest.TestCase):
     def test_greek_detected(self):
         self.assertEqual(BridgeApp._detect_language("καλημέρα"), "el")
 
+    def test_japanese_with_kanji_is_detected_as_japanese_not_chinese(self):
+        """含汉字的日文（如「中路助けて」）必须优先判成 ja，不能被 CJK_RE 误判为中文跳过。"""
+        self.assertEqual(BridgeApp._detect_language("中路助けて"), "ja")
+        self.assertEqual(BridgeApp._detect_language("ミッドいない"), "ja")
+        self.assertEqual(BridgeApp._direction("中路助けて", "auto", "zh-Hans"), "en->zh")
+        self.assertIsNone(BridgeApp._direction("中路助けて", "ja", "en"))
+
+    def test_korean_and_thai_detected_and_routed_to_zh(self):
+        self.assertEqual(BridgeApp._detect_language("미드 비었음"), "ko")
+        self.assertEqual(BridgeApp._direction("미드 비었음", "auto", "zh-Hans"), "en->zh")
+        self.assertEqual(BridgeApp._detect_language("ช่วยกลางหน่อย"), "th")
+        self.assertEqual(BridgeApp._direction("ช่วยกลางหน่อย", "auto", "zh-Hans"), "en->zh")
+
     def test_detection_order_prefers_chinese(self):
         """中英混排（"上 mid"）必须判成中文，不能因为字母少就判英文。"""
         self.assertEqual(BridgeApp._detect_language("上 mid"), "zh")
 
     def test_detected_language_reported_honestly(self):
-        """回包里的 detectedLanguage 以前是按方向猜的（俄语会被报成 en）。"""
+        """回包里的 detectedLanguage 以前是按方向猜的（俄/日/韩语会被报成 en）。"""
         self.assertEqual(BridgeApp._detected("en->zh", "ru"), "ru")
+        self.assertEqual(BridgeApp._detected("en->zh", "ja"), "ja")
+        self.assertEqual(BridgeApp._detected("en->zh", "ko"), "ko")
         self.assertEqual(BridgeApp._detected("en->zh", "en"), "en")
         self.assertEqual(BridgeApp._detected("en->zh", ""), "en")
 
@@ -246,11 +262,20 @@ class AppLogicTest(unittest.TestCase):
         self.assertEqual(Path(resource["settingsFile"]).parent, settings_path().parent)
 
     def test_health_stays_small(self):
-        """health 是被游戏反复拉取的，必须留足标题通道的余量。"""
+        """health 是被游戏反复拉取的，必须留足通道余量，同时附带轻量渲染提示以热同步网页设置。"""
         app = _app()
         app.settings = AppSettings(provider="local", model=LONG_LOCAL_MODEL,
-                                   api_key="sk-" + "x" * 24)
-        blob = json.dumps(app.health(), ensure_ascii=False)
+                                   api_key="sk-" + "x" * 24,
+                                   bubble_theme="soul", bubble_font_size=15,
+                                   separator="dot")
+        h = app.health()
+        self.assertEqual(h["bt"], "s5")
+        self.assertEqual(h["separator"], " · ")
+        self.assertEqual(h["displayMode"], "bilingual")
+        self.assertEqual(h["trigger"], "double_space")
+        self.assertTrue(h["receiveEnabled"])
+        self.assertTrue(h["sendEnabled"])
+        blob = json.dumps(h, ensure_ascii=False)
         self.assertLess(len(blob), 700, f"health 涨到 {len(blob)} 字符了")
 
     def test_gamenames_shape(self):
@@ -426,8 +451,8 @@ class DeepSeekProviderTest(_IsolatedSettingsTest):
         out = app.translate("mid no", "en", "zh-Hans")
         self.assertFalse(out["ok"])
         self.assertIn("翻译模型", out["error"])
-        # 指路必须指向**真的能打开面板**的方式：F8 那个键绑定实测无效，早就删了
-        self.assertIn("/tongyi", out["error"])
+        # 指路必须指向唯一配置中心（网页工作台）；F8 热键早已删除
+        self.assertIn("8791/settings", out["error"])
         self.assertNotIn("F8", out["error"])
 
     def test_switching_provider_keeps_a_valid_explicit_model(self):
@@ -445,6 +470,31 @@ class DeepSeekProviderTest(_IsolatedSettingsTest):
         self.assertEqual(app.settings.provider, "local")
         self.assertEqual(app.settings.model, LONG_LOCAL_MODEL)
 
+    def test_custom_openai_endpoint_preserves_explicit_url_and_model(self):
+        """自定义 OpenAI 兼容端点必须保留显式提交的 base_url 与模型名，不能被预设/Ollama 覆盖。"""
+        app = _app()
+        out = app.update_settings({
+            "provider": "openai",
+            "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "model": "qwen-mt-flash",
+            "api_key": "sk-custom-key",
+        })
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(app.settings.provider, "openai")
+        self.assertEqual(app.settings.base_url,
+                         "https://dashscope.aliyuncs.com/compatible-mode/v1")
+        self.assertEqual(app.settings.model, "qwen-mt-flash")
+        self.assertEqual(app.settings.api_key, "sk-custom-key")
+        self.assertEqual(out["settings"]["prv"], "o")
+
+    def test_clear_api_key_flag_wipes_saved_key(self):
+        app = _app()
+        app.update_settings({"provider": "deepseek", "api_key": "sk-temp-123456"})
+        self.assertEqual(app.settings.api_key, "sk-temp-123456")
+        out = app.update_settings({"clear_api_key": True})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(app.settings.api_key, "")
+
 
 class SeparatorTest(_IsolatedSettingsTest):
     """双语模式下中英之间拼什么。只是拼给你看的一串字，但选错了很难看。"""
@@ -452,8 +502,11 @@ class SeparatorTest(_IsolatedSettingsTest):
     def test_decodes_letter_codes_and_names(self):
         self.assertEqual(decode_separator("p"), "pipe")
         self.assertEqual(decode_separator("f"), "full")
+        self.assertEqual(decode_separator("d"), "dot")
+        self.assertEqual(decode_separator("a"), "arrow")
         self.assertEqual(decode_separator("s"), "space")
         self.assertEqual(decode_separator("full"), "full")
+        self.assertEqual(decode_separator("dot"), "dot")
         for bad in ("", None, "x", "竖线"):
             self.assertIsNone(decode_separator(bad), bad)
 
@@ -466,9 +519,23 @@ class SeparatorTest(_IsolatedSettingsTest):
     def test_translate_hints_ship_the_real_separator(self):
         """mod 拼输入框那串字时用它，所以必须是能直接拼的字符串，不是选项名。"""
         app = _app()
-        for choice, want in (("pipe", " | "), ("full", " ｜ "), ("space", "  ")):
+        for choice, want in (("pipe", " | "), ("full", " ｜ "), ("dot", " · "),
+                             ("arrow", " › "), ("space", "  ")):
             app.settings = AppSettings(separator=choice)
             self.assertEqual(app._ui_hints()["separator"], want, choice)  # noqa: SLF001
+
+    def test_bubble_style_short_code_roundtrip_and_hints(self):
+        self.assertEqual(encode_bubble_style("noir", 14), "n4")
+        self.assertEqual(encode_bubble_style("soul", 15), "s5")
+        self.assertEqual(encode_bubble_style("parchment", 13), "p3")
+        self.assertEqual(decode_bubble_style("s5"), ("soul", 15))
+        app = _app()
+        out = app.update_settings({"bt": "s5"})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(app.settings.bubble_theme, "soul")
+        self.assertEqual(app.settings.bubble_font_size, 15)
+        self.assertEqual(app._ui_hints()["bt"], "s5")  # noqa: SLF001
+        self.assertEqual(out["settings"]["bt"], "s5")
 
     def test_save_then_hints_follow(self):
         app = _app()
@@ -679,11 +746,15 @@ class HttpProtocolTest(_RestoringSettingsTest):
         self.assertIn('id="api_key"', body)
         self.assertIn("/api/v1/settings", body)
 
-    def test_settings_page_only_configures_the_api_key(self):
-        """这一页**只**配 API Key：别的开关都在游戏内 mod 面板，两处都能改会让人猜。"""
+    def test_settings_page_serves_full_offline_workbench(self):
+        """浏览器设置页已升级为完整配置工作台：密码框、服务商切换、自定义端点、气泡预览，且零外部 CDN。"""
         _, body = self._get("/settings")
-        for other in ("术语表", "温度", "模型常驻", "译文显示方式", "触发键"):
-            self.assertNotIn(other, body, f"{other} 不该出现在这一页")
+        self.assertIn('type="password" id="api_key"', body)
+        for token in ('id="base_url"', 'id="model"', 'id="preview_bubble"',
+                      'data-btheme="noir"', 'data-prov="openai"', "/api/v1/settings/test"):
+            self.assertIn(token, body, f"工作台缺少必要控件 {token}")
+        for cdn in ("https://cdn.", "fonts.googleapis.com", "unpkg.com", "jsdelivr.net"):
+            self.assertNotIn(cdn, body, f"本地设置页必须完全自包含，不能引用外部资源 {cdn}")
 
     def test_translate_post(self):
         status, body = self._post("/api/v1/translate",
