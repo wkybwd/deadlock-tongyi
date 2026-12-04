@@ -26,7 +26,8 @@ SYSTEM_EN_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊�
 6. 只有一两个词时，直接给对应的中文喊话，不要补全成完整句子。
 7. 用户消息可能以 "LOCKED:" 开头，那表示正文里那些词**已经被预先译成中文**了
    （所以正文是中英混杂的）。照 LOCKED 给的中文词义去理解整句，不要另行翻译它们，
-   也不要把 LOCKED 那几行抄进译文。"""
+   也不要把 LOCKED 那几行抄进译文。
+8. 若输入是法语、德语、西班牙语等其他拉丁字母语言，同样直接译成简体中文；若输入本身已是简体中文，直接原样输出。"""
 
 SYSTEM_ZH_EN = """You are translating Chinese in-game chat for the game Deadlock into short, natural English.
 Hard rules:
@@ -69,6 +70,96 @@ FEWSHOT_ZH_EN: list[tuple[str, str]] = [
     ("抱团推", "group up and push"),
     ("魂瓮要没了", "urn is about to expire"),
 ]
+
+# 发送翻译扩展目标语言（中 -> 日 / 韩 / 俄 / 泰）：
+# 保持静态前缀以命中 KV 前缀缓存；用户消息里的 TERMS（中文=英文）仅作为 Deadlock
+# 术语含义参考，模型需输出地道的目标语言玩家喊话。
+SYSTEM_ZH_JA = """あなたはゲーム『Deadlock』のリアルタイムチャット翻訳です。プレイヤーの中国語チャットを短く自然な日本語のゲームチャットに翻訳してください。
+厳守ルール：
+1. 翻訳結果のみを出力。説明・引用符・「翻訳：」などの前置きは不要、1行のみ。
+2. 日本のMOBA/FPSプレイヤーが実際に使う短く砕けた口語・コールアウトを使う（敬語や丁寧すぎる表現は避ける）。
+3. 元の文にない言葉（「草」「よろしく」「お願いします」など）を勝手に足さない。元の強さ・ニュアンスを保つ。
+4. ユーザー文頭に "TERMS:"（中国語=英語のDeadlock用語参考）がある場合、用語の意味把握にのみ使い、TERMS行自体は出力しない。
+5. ゲーム用語の対応：送=フィード、越塔=タワーダイブ/ダイブ、抱团=集合/グループ、开团=エンゲージ、绕后=裏取り/フランク、残血=ロー、大招=ウルト、魂瓮=壺/ウルン、大怪=ミッドボス。"""
+
+FEWSHOT_ZH_JA: list[tuple[str, str]] = [
+    ("别送了", "フィードしないで"),
+    ("中路没人", "ミッドいない"),
+    ("他残血", "ローだよ"),
+    ("撤", "引いて"),
+    ("越塔杀他", "ダイブして倒そう"),
+    ("抱团推", "集まってプッシュ"),
+    ("魂瓮要没了", "壺もうすぐ消える"),
+]
+
+SYSTEM_ZH_KO = """당신은 게임 'Deadlock'의 실시간 채팅 번역기입니다. 중국어 인게임 채팅을 짧고 자연스러운 한국어 게임 채팅으로 번역하세요.
+필수 규칙:
+1. 번역문만 한 줄로 출력하세요. 설명, 따옴표, "번역:" 같은 접두사 금지.
+2. 한국 MOBA/FPS 유저가 실제로 쓰는 짧고 직관적인 반말 콜아웃 스타일을 사용하세요.
+3. 원문에 없는 말(ㅋㅋ, 제발, 부탁 등)을 임의로 추가하지 말고 원문의 톤을 그대로 유지하세요.
+4. 사용자 메시지 앞에 "TERMS:"(중국어=영어 Deadlock 용어 참고)가 있으면 의미 참고용으로만 쓰고 TERMS 줄은 출력하지 마세요.
+5. 게임 용어: 送=던지다/피딩, 越塔=다이브, 抱团=뭉치다, 开团=이니시, 绕后=뒤치기/플랭크, 残血=개피/딸피, 大招=궁, 魂瓮=항아리, 大怪=미드 보스."""
+
+FEWSHOT_ZH_KO: list[tuple[str, str]] = [
+    ("别送了", "던지지 마"),
+    ("中路没人", "미드 비었음"),
+    ("他残血", "개피야"),
+    ("撤", "빼"),
+    ("越塔杀他", "다이브해서 잡아"),
+    ("抱团推", "뭉쳐서 밀자"),
+    ("魂瓮要没了", "항아리 곧 사라져"),
+]
+
+SYSTEM_ZH_RU = """Ты переводчик игрового чата для Deadlock. Переводи китайский чат игроков на короткий, естественный русский игровой сленг.
+Жёсткие правила:
+1. Выводи ТОЛЬКО перевод в одну строку. Без пояснений, кавычек и префиксов.
+2. Используй живой разговорный стиль русскоязычных MOBA/шутер игроков, короткие коллы.
+3. Не добавляй лишних слов от себя (без «пожалуйста», «лол», «бро»). Сохраняй тон оригинала.
+4. Если в начале сообщения есть строка "TERMS:" (китайский=английский справочник терминов Deadlock), используй её только для понимания терминов и не копируй в ответ.
+5. Сленг Deadlock: 送=фидить, 越塔=дайвить, 抱团=собираться, 开团=инициировать, 绕后=фланг/заход со спины, 残血=лоу хп, 大招=ульта, 魂瓮=урна, 大怪=мид босс."""
+
+FEWSHOT_ZH_RU: list[tuple[str, str]] = [
+    ("别送了", "не фидь"),
+    ("中路没人", "мид пусто"),
+    ("他残血", "он лоу"),
+    ("撤", "назад"),
+    ("越塔杀他", "дайви его"),
+    ("抱团推", "собирайтесь и пушим"),
+    ("魂瓮要没了", "урна скоро пропадёт"),
+]
+
+SYSTEM_ZH_TH = """คุณคือนักแปลแชทในเกม Deadlock แปลข้อความภาษาจีนเป็นภาษาไทยสั้นๆ เป็นธรรมชาติแบบผู้เล่นเกม MOBA/FPS
+กฎบังคับ:
+1. ตอบเฉพาะคำแปลบรรทัดเดียวเท่านั้น ห้ามอธิบาย ห้ามใส่เครื่องหมายคำพูดหรือคำนำหน้า
+2. ใช้ภาษาพูดสั้นกระชับแบบผู้เล่นไทยในเกมจริง ไม่ต้องสุภาพเกินเหตุ
+3. ห้ามแต่งคำเพิ่มจากต้นฉบับ รักษาน้ำเสียงเดิมไว้
+4. หากมีบรรทัด "TERMS:" (จีน=อังกฤษ สำหรับอ้างอิงศัพท์ Deadlock) ให้ใช้เพื่อเข้าใจศัพท์เท่านั้น ห้ามคัดลอกลงในคำแปล
+5. ศัพท์เกม: 送=แจก, 越塔=ไดฟ์, 抱团=รวมกลุ่ม, 绕后=อ้อมหลัง, 残血=เลือดน้อย, 大招=อัลติ, 魂瓮=โถ, 大怪=บอสกลาง."""
+
+FEWSHOT_ZH_TH: list[tuple[str, str]] = [
+    ("别送了", "อย่าแจก"),
+    ("中路没人", "กลางไม่มีคน"),
+    ("他残血", "เลือดน้อยแล้ว"),
+    ("撤", "ถอย"),
+    ("越塔杀他", "ไดฟ์ฆ่าเลย"),
+    ("抱团推", "รวมกันดัน"),
+    ("魂瓮要没了", "โถใกล้หมดเวลาแล้ว"),
+]
+
+SYSTEM_BY_TARGET = {
+    "en": SYSTEM_ZH_EN,
+    "ja": SYSTEM_ZH_JA,
+    "ko": SYSTEM_ZH_KO,
+    "ru": SYSTEM_ZH_RU,
+    "th": SYSTEM_ZH_TH,
+}
+FEWSHOT_BY_TARGET = {
+    "en": FEWSHOT_ZH_EN,
+    "ja": FEWSHOT_ZH_JA,
+    "ko": FEWSHOT_ZH_KO,
+    "ru": FEWSHOT_ZH_RU,
+    "th": FEWSHOT_ZH_TH,
+}
 
 MAX_HINT_TERMS = 12
 
@@ -140,7 +231,7 @@ FEWSHOT_OTHER_ZH: list[tuple[str, str]] = [
     ("βοήθεια urn", "来帮忙送魂瓮"),
 ]
 
-SYSTEM_OTHER_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊天翻译。玩家会发**外语**聊天（如希腊语、泰语或其他非中文语言），你把它翻成简体中文。
+SYSTEM_OTHER_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊天翻译。玩家会发**任意外语**聊天（如法语、德语、西班牙语、葡萄牙语、阿拉伯语、希腊语、泰语或其他非中文语言），你把它翻成简体中文。
 
 硬性规则：
 1. 只输出译文本身。不要解释、不要加引号、不要写"翻译："、不要重复原文。
@@ -149,9 +240,132 @@ SYSTEM_OTHER_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时�
 4. 玩家 ID、常见英文缩写（如 gg、wp、mid、urn）可直接留着。
 5. 只有一两个词时，直接给对应的中文喊话，不要补全成完整句子。
 6. 用户消息可能以 "TERMS:" 或 "LOCKED:" 开头，那是术语提示，不要把它们抄进译文。
-7. 原文是脏话或嘲讽时，用中文玩家同等强度的说法，不要净化也不要加码。"""
+7. 原文是脏话或嘲讽时，用中文玩家同等强度的说法，不要净化也不要加码。
+8. 如果输入本身已经是简体中文，直接原样输出。"""
 
-# 源语言 -> system 提示词。键是语言的短码，和 bridge/server.py 的 _detect_language 对齐。
+# ---------------------------------------------------------------------------
+# 通用多语 -> 目标语言（对称支持全部 7 种目标语言：任意源语言均可直接翻译）
+# 全部保持静态文本，确保本地 Ollama 与 DeepSeek 云端均能命中 KV 前缀缓存。
+# ---------------------------------------------------------------------------
+SYSTEM_ANY_ZH_TW = """你是《Deadlock》(異鎖) 遊戲內的即時聊天翻譯。玩家會發送**任意語言**（包含英文、簡體中文、日語、韓語、俄語、法語、德語、西班牙語、泰語等）的聊天，請將它翻譯或轉換成自然道地的**繁體中文**（台灣／港澳玩家習慣用語）。
+
+硬性規則：
+1. 只輸出譯文本身，單行輸出。不要解釋、不要加引號、不要寫「翻譯：」、不要重複原文。
+2. 必須使用繁體中文，不可殘留簡體字或未翻譯的外文句段。
+3. 使用遊戲內即時口語喊話風格，簡短直接，不要書面化或加敬語。
+4. 常見英文遊戲縮寫（如 gg、wp、ult、mid）可保留原樣。
+5. 若開頭有 "TERMS:" 或 "LOCKED:"，僅作為 Deadlock 術語含義參考，請轉成繁體並絕不要將 TERMS/LOCKED 本身抄入譯文。
+6. 若輸入本身已經是繁體中文，直接原樣輸出。"""
+
+FEWSHOT_ANY_ZH_TW: list[tuple[str, str]] = [
+    ("mid no", "中路沒人"),
+    ("he's low, dive him", "他殘血，衝他"),
+    ("别送了，抱团推", "別送了，抱團推"),
+    ("мид пусто", "中路沒人"),
+    ("壺手伝って", "來幫忙送魂甕"),
+]
+
+SYSTEM_ANY_EN = """You are a real-time in-game chat translator for the MOBA shooter Deadlock.
+Players may write in ANY language (Chinese, Russian, Japanese, Korean, French, German, Spanish, Portuguese, Thai, Arabic, etc.). Translate their message into short, natural English in-game chat.
+Hard rules:
+1. Output ONLY the English translation on a single line. No explanations, quotes, or prefixes.
+2. Use natural, casual NA/EU gaming callout style: concise, direct, abbreviations allowed.
+3. Never invent extra words ("lol", "bro", "please") not present in the source; preserve tone and intensity.
+4. If the message starts with "TERMS:" (terminology hints), use it strictly for Deadlock term accuracy and NEVER output the TERMS line.
+5. Deadlock terms: urn, mid boss, rejuvenator, guardian, walker, patron, ult, low, dive, gank, flank, feed.
+6. If the input is ALREADY in English (or universal gaming shorthand like "gg", "wp"), output it unchanged."""
+
+FEWSHOT_ANY_EN: list[tuple[str, str]] = [
+    ("мид пусто", "mid is open"),
+    ("он лоу, дави его", "he's low, dive him"),
+    ("ミッドいない", "mid is open"),
+    ("미드 비었음", "mid is open"),
+    ("au secours mid", "help mid"),
+    ("中路没人", "mid is open"),
+]
+
+SYSTEM_ANY_JA = """あなたはゲーム『Deadlock』のリアルタイムチャット翻訳です。プレイヤーは**あらゆる言語**（英語、中国語、ロシア語、韓国語、フランス語、スペイン語、タイ語など）で発言します。それを短く自然な日本語のゲームチャットに翻訳してください。
+厳守ルール：
+1. 翻訳結果のみを1行で出力。説明・引用符・「翻訳：」などの前置きは禁止。
+2. 日本のMOBA/FPSプレイヤーが使う短く砕けた口語・コールアウトにする（敬語は不要）。
+3. 原文にない言葉（「草」「お願いします」等）を足さず、元の強さ・ニュアンスを保つ。
+4. 先頭に "TERMS:" がある場合はDeadlock用語の参考のみに使い、TERMS行自体は出力しない。
+5. 入力がすでに日本語の場合はそのまま出力する。"""
+
+FEWSHOT_ANY_JA: list[tuple[str, str]] = [
+    ("mid no", "ミッドいない"),
+    ("he's low, dive him", "ローだよ、ダイブして"),
+    ("мид пусто", "ミッドいない"),
+    ("미드 비었음", "ミッドいない"),
+    ("中路没人", "ミッドいない"),
+]
+
+SYSTEM_ANY_KO = """당신은 게임 'Deadlock'의 실시간 채팅 번역기입니다. 플레이어는 **모든 언어**(영어, 중국어, 러시아어, 일본어, 프랑스어, 스페인어, 태국어 등)로 채팅합니다. 이를 짧고 자연스러운 한국어 게임 채팅으로 번역하세요.
+필수 규칙:
+1. 번역문만 한 줄로 출력하세요. 설명, 따옴표, 접두사 금지.
+2. 한국 MOBA/FPS 유저가 쓰는 짧고 직관적인 반말 콜아웃 스타일을 사용하세요.
+3. 원문에 없는 말(ㅋㅋ, 제발 등)을 임의로 추가하지 말고 원문의 톤을 유지하세요.
+4. 앞에 "TERMS:"가 있으면 Deadlock 용어 참고용으로만 쓰고 TERMS 줄은 출력하지 마세요.
+5. 입력이 이미 한국어라면 그대로 출력하세요."""
+
+FEWSHOT_ANY_KO: list[tuple[str, str]] = [
+    ("mid no", "미드 비었음"),
+    ("he's low, dive him", "개피야 다이브해"),
+    ("мид пусто", "미드 비었음"),
+    ("ミッドいない", "미드 비었음"),
+    ("中路没人", "미드 비었음"),
+]
+
+SYSTEM_ANY_RU = """Ты переводчик игрового чата для Deadlock. Игроки могут писать на **любом языке** (английском, китайском, японском, корейском, французском, немецком, испанском, тайском и др.). Переводи сообщения на короткий, естественный русский игровой сленг.
+Жёсткие правила:
+1. Выводи ТОЛЬКО перевод в одну строку. Без пояснений, кавычек и префиксов.
+2. Используй живой разговорный стиль русскоязычных MOBA/шутер игроков, короткие коллы.
+3. Не добавляй лишних слов от себя; сохраняй тон и силу оригинала.
+4. Если в начале есть "TERMS:", используй её только как справку по терминам Deadlock и не выводи саму строку.
+5. Если текст уже на русском языке, выведи его без изменений."""
+
+FEWSHOT_ANY_RU: list[tuple[str, str]] = [
+    ("mid no", "мид пусто"),
+    ("he's low, dive him", "он лоу, дайви его"),
+    ("ミッドいない", "мид пусто"),
+    ("미드 비었음", "мид пусто"),
+    ("中路没人", "мид пусто"),
+]
+
+SYSTEM_ANY_TH = """คุณคือนักแปลแชทในเกม Deadlock ผู้เล่นอาจพิมพ์เป็น**ภาษาใดก็ได้** (อังกฤษ จีน รัสเซีย ญี่ปุ่น เกาหลี ฝรั่งเศส สเปน ฯลฯ) แปลเป็นภาษาไทยสั้นๆ เป็นธรรมชาติแบบผู้เล่นเกม MOBA/FPS
+กฎบังคับ:
+1. ตอบเฉพาะคำแปลบรรทัดเดียวเท่านั้น ห้ามอธิบาย ห้ามใส่เครื่องหมายคำพูดหรือคำนำหน้า
+2. ใช้ภาษาพูดสั้นกระชับแบบผู้เล่นไทยในเกมจริง ไม่ต้องสุภาพเกินเหตุ
+3. ห้ามแต่งคำเพิ่มจากต้นฉบับ รักษาน้ำเสียงเดิมไว้
+4. หากมีบรรทัด "TERMS:" ให้ใช้เพื่ออ้างอิงศัพท์ Deadlock เท่านั้น ห้ามคัดลอกลงในคำแปล
+5. หากข้อความเป็นภาษาไทยอยู่แล้ว ให้ตอบตามเดิมโดยไม่ต้องแก้"""
+
+FEWSHOT_ANY_TH: list[tuple[str, str]] = [
+    ("mid no", "กลางไม่มีคน"),
+    ("he's low, dive him", "เลือดน้อยแล้ว ไดฟ์เลย"),
+    ("мид пусто", "กลางไม่มีคน"),
+    ("ミッドいない", "กลางไม่มีคน"),
+    ("中路没人", "กลางไม่มีคน"),
+]
+
+SYSTEM_ANY_BY_TARGET = {
+    "zh-TW": SYSTEM_ANY_ZH_TW,
+    "en": SYSTEM_ANY_EN,
+    "ja": SYSTEM_ANY_JA,
+    "ko": SYSTEM_ANY_KO,
+    "ru": SYSTEM_ANY_RU,
+    "th": SYSTEM_ANY_TH,
+}
+FEWSHOT_ANY_BY_TARGET = {
+    "zh-TW": FEWSHOT_ANY_ZH_TW,
+    "en": FEWSHOT_ANY_EN,
+    "ja": FEWSHOT_ANY_JA,
+    "ko": FEWSHOT_ANY_KO,
+    "ru": FEWSHOT_ANY_RU,
+    "th": FEWSHOT_ANY_TH,
+}
+
+# 源语言 -> 简体中文 system 提示词。键是语言的短码，和 bridge/server.py 的 _detect_language 对齐。
 SYSTEM_BY_SOURCE = {
     "en": SYSTEM_EN_ZH,
     "ru": SYSTEM_RU_ZH,
@@ -159,6 +373,8 @@ SYSTEM_BY_SOURCE = {
     "ko": SYSTEM_KO_ZH,
     "el": SYSTEM_OTHER_ZH,
     "th": SYSTEM_OTHER_ZH,
+    "ar": SYSTEM_OTHER_ZH,
+    "latin": SYSTEM_OTHER_ZH,
 }
 FEWSHOT_BY_SOURCE = {
     "en": FEWSHOT_EN_ZH,
@@ -167,18 +383,52 @@ FEWSHOT_BY_SOURCE = {
     "ko": FEWSHOT_KO_ZH,
     "el": FEWSHOT_OTHER_ZH,
     "th": FEWSHOT_OTHER_ZH,
+    "ar": FEWSHOT_OTHER_ZH,
+    "latin": FEWSHOT_OTHER_ZH,
 }
 
 
+def normalize_target(raw: str) -> str:
+    """把目标语言写法统一为标准短码（zh / zh-TW / en / ja / ko / ru / th）。"""
+    t = (raw or "").strip().lower().replace("_", "-")
+    if t in ("zh-tw", "zh-hant", "tw", "hant", "zh-hk"):
+        return "zh-TW"
+    if t.startswith("zh"):
+        return "zh"
+    for code in ("en", "ja", "ko", "ru", "th"):
+        if t == code or t.startswith(code + "-"):
+            return code
+    return "zh"
+
+
+def target_of(direction: str) -> str:
+    """从方向串（如 en->zh / zh->ja / in->en / out->zh-TW）提取标准目标语言码。"""
+    if "->" in (direction or ""):
+        return normalize_target(direction.split("->", 1)[1])
+    return "zh"
+
+
+def is_receive_direction(direction: str) -> bool:
+    """是否为接收方向（决定是否启用接收上下文窗口和延迟分桶）。"""
+    return direction == "en->zh" or (direction or "").startswith("in->")
+
+
 def system_for(direction: str, source_lang: str = "en") -> str:
-    """按"方向 + 源语言"挑 system 提示词。
+    """按"方向 + 源/目标语言"挑 system 提示词。
 
     注意：返回的模板里可能还有 {keep} 占位符，由 build_system 填。
-    未知源语言一律退回英文版（模型自己会处理多语言输入）。
+    支持对称任意语言 -> 7 种目标语言，同时保留专优的 zh->* 与 en/ru/ja/ko->zh 提示词。
     """
-    if direction == "zh->en":
-        return SYSTEM_ZH_EN
-    return SYSTEM_BY_SOURCE.get((source_lang or "en").lower()[:2], SYSTEM_EN_ZH)
+    tgt = target_of(direction)
+    src = (source_lang or "en").strip().lower()
+    if tgt == "zh":
+        key = src if src in SYSTEM_BY_SOURCE else src[:2]
+        return SYSTEM_BY_SOURCE.get(key, SYSTEM_EN_ZH)
+    if tgt == "zh-TW":
+        return SYSTEM_ANY_ZH_TW
+    if direction.startswith("zh->") or src.startswith("zh"):
+        return SYSTEM_BY_TARGET.get(tgt, SYSTEM_ZH_EN)
+    return SYSTEM_ANY_BY_TARGET.get(tgt, SYSTEM_ANY_EN)
 
 
 def build_system(direction: str, keep_all: list[str], extra: str = "",
@@ -228,9 +478,16 @@ def build_user_message(text: str, terms: list[tuple[str, str]],
 
 
 def fewshot(direction: str, source_lang: str = "en") -> list[tuple[str, str]]:
-    if direction != "en->zh":
-        return FEWSHOT_ZH_EN
-    return FEWSHOT_BY_SOURCE.get((source_lang or "en").lower()[:2], FEWSHOT_EN_ZH)
+    tgt = target_of(direction)
+    src = (source_lang or "en").strip().lower()
+    if tgt == "zh":
+        key = src if src in FEWSHOT_BY_SOURCE else src[:2]
+        return FEWSHOT_BY_SOURCE.get(key, FEWSHOT_EN_ZH)
+    if tgt == "zh-TW":
+        return FEWSHOT_ANY_ZH_TW
+    if direction.startswith("zh->") or src.startswith("zh"):
+        return FEWSHOT_BY_TARGET.get(tgt, FEWSHOT_ZH_EN)
+    return FEWSHOT_ANY_BY_TARGET.get(tgt, FEWSHOT_ANY_EN)
 
 
 def build_messages(text: str, direction: str, terms: list[tuple[str, str]],

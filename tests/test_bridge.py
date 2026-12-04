@@ -148,19 +148,33 @@ class DirectionTest(unittest.TestCase):
         self.assertEqual(BridgeApp._direction("привет как дела", "auto", "zh-Hans"),
                          "en->zh")
 
-    def test_russian_to_english_is_left_alone(self):
-        """没有"俄->英"的提示词，就别硬翻（原样返回比瞎翻好）。"""
-        self.assertIsNone(BridgeApp._direction("привет", "ru", "en"))
+    def test_russian_to_english_routes_universally(self):
+        """对称任意语言架构：俄语 -> 英文应走通用 out->en / in->en 提示词。"""
+        self.assertEqual(BridgeApp._direction("привет", "ru", "en"), "out->en")
+        self.assertEqual(BridgeApp._direction("привет", "auto", "en", channel="in"), "in->en")
+        self.assertIsNone(BridgeApp._direction("привет", "auto", "ru", channel="in"))
 
-    def test_greek_detected(self):
+    def test_greek_and_accented_latin_detected(self):
         self.assertEqual(BridgeApp._detect_language("καλημέρα"), "el")
+        self.assertEqual(BridgeApp._detect_language("à l'aide mid"), "latin")
+        self.assertEqual(BridgeApp._detect_language("مرحبا"), "ar")
 
     def test_japanese_with_kanji_is_detected_as_japanese_not_chinese(self):
         """含汉字的日文（如「中路助けて」）必须优先判成 ja，不能被 CJK_RE 误判为中文跳过。"""
         self.assertEqual(BridgeApp._detect_language("中路助けて"), "ja")
         self.assertEqual(BridgeApp._detect_language("ミッドいない"), "ja")
         self.assertEqual(BridgeApp._direction("中路助けて", "auto", "zh-Hans"), "en->zh")
-        self.assertIsNone(BridgeApp._direction("中路助けて", "ja", "en"))
+        self.assertEqual(BridgeApp._direction("中路助けて", "ja", "en"), "out->en")
+        self.assertIsNone(BridgeApp._direction("中路助けて", "auto", "ja", channel="in"))
+
+    def test_universal_receive_and_send_targets(self):
+        """任意源语言均可路由至全部 7 种目标语言（含繁中 zh-TW 与英文 en）。"""
+        self.assertEqual(BridgeApp._direction("中路没人", "auto", "zh-TW", channel="in"), "in->zh-TW")
+        self.assertEqual(BridgeApp._direction("mid no", "auto", "zh-TW", channel="in"), "in->zh-TW")
+        self.assertEqual(BridgeApp._direction("中路没人", "auto", "en", channel="in"), "in->en")
+        self.assertEqual(BridgeApp._direction("au secours mid", "auto", "en", channel="out"), "out->en")
+        self.assertEqual(BridgeApp._direction("he is low", "auto", "zh", channel="out"), "out->zh")
+        self.assertEqual(BridgeApp._direction("он лоу", "auto", "ja", channel="out"), "out->ja")
 
     def test_korean_and_thai_detected_and_routed_to_zh(self):
         self.assertEqual(BridgeApp._detect_language("미드 비었음"), "ko")
@@ -747,12 +761,17 @@ class HttpProtocolTest(_RestoringSettingsTest):
         self.assertIn("/api/v1/settings", body)
 
     def test_settings_page_serves_full_offline_workbench(self):
-        """浏览器设置页已升级为完整配置工作台：密码框、服务商切换、自定义端点、气泡预览，且零外部 CDN。"""
+        """浏览器设置页已升级为工业级分类工作台：真下拉模型选择、密码框、气泡预览、实时诊断，且零外部 CDN。"""
         _, body = self._get("/settings")
         self.assertIn('type="password" id="api_key"', body)
-        for token in ('id="base_url"', 'id="model"', 'id="preview_bubble"',
-                      'data-btheme="noir"', 'data-prov="openai"', "/api/v1/settings/test"):
+        for token in ('id="base_url"', '<select id="model"', 'id="preview_bubble"',
+                      'data-btheme="noir"', 'data-prov="deepseek"', 'data-prov="local"',
+                      'data-val="full"', 'id="receive_target_seg"', 'id="send_target_seg"',
+                      'id="panel-glossary"', "/api/v1/glossary", "/api/v1/settings/test",
+                      "pollTelemetry"):
             self.assertIn(token, body, f"工作台缺少必要控件 {token}")
+        for removed in ('data-prov="openai"', 'data-val="pipe"'):
+            self.assertNotIn(removed, body, f"已移除的旧入口不应再出现 {removed}")
         for cdn in ("https://cdn.", "fonts.googleapis.com", "unpkg.com", "jsdelivr.net"):
             self.assertNotIn(cdn, body, f"本地设置页必须完全自包含，不能引用外部资源 {cdn}")
 
@@ -815,6 +834,75 @@ class HttpProtocolTest(_RestoringSettingsTest):
         self._post("/api/v1/settings", {"pv": "d"})
         self.assertTrue(path.exists(), "保存必须落盘（否则重启就丢了）")
         self.assertNotEqual(path.read_text(encoding="utf-8"), before)
+
+    def test_glossary_endpoint_filter_and_search(self):
+        """/api/v1/glossary 支持按分类、中英/别名搜索与分页。"""
+        status, body = self._get("/api/v1/glossary?cat=hero&page=1&page_size=20")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertTrue(data["ok"])
+        self.assertGreater(data["counts"]["hero"], 20)
+        self.assertTrue(all(it["cat"] == "hero" for it in data["items"]))
+
+        status2, body2 = self._get("/api/v1/glossary?q=" + urllib.parse.quote("火男"))
+        self.assertEqual(status2, 200)
+        data2 = json.loads(body2)
+        self.assertTrue(any(it["en"] == "Infernus" for it in data2["items"]), data2["items"])
+
+    def test_send_target_lang_setting_and_outgoing_translation(self):
+        """切换 send_target_lang 后，health/hints 和 targetLanguage=outgoing 均应按目标语言路由。"""
+        status, saved = self._post("/api/v1/settings", {"send_target_lang": "ja"})
+        self.assertEqual(status, 200)
+        self.assertTrue(saved["ok"])
+        self.assertEqual(self.app.settings.send_target_lang, "ja")
+        self.assertEqual(self.app.health()["stl"], "ja")
+        # 日语方向不能误命中英文短语直译（phrases_zh）
+        self.assertIsNone(self.app.glossary.exact_phrase("别送了", "zh->ja"))
+        # _direction 应精确路由到 zh->ja
+        self.assertEqual(BridgeApp._direction("别送了", "zh", "ja"), "zh->ja")
+        self.assertEqual(BridgeApp._direction("别送了", "zh", "ko"), "zh->ko")
+        self.assertEqual(BridgeApp._direction("别送了", "zh", "ru"), "zh->ru")
+        self.assertEqual(BridgeApp._direction("别送了", "zh", "th"), "zh->th")
+
+    def test_universal_receive_target_lang_and_same_text_dedup(self):
+        """接收与发送均支持对称 7 语种配置，且模型原样返回同语种时自动标记 already_target_language。"""
+        status, saved = self._post("/api/v1/settings", {
+            "receive_target_lang": "en",
+            "send_target_lang": "zh-TW",
+        })
+        self.assertEqual(status, 200)
+        self.assertTrue(saved["ok"])
+        h = self.app.health()
+        self.assertEqual(h["rtl"], "en")
+        self.assertEqual(h["stl"], "zh-TW")
+        self.assertLess(len(json.dumps(h, ensure_ascii=False)), 700)
+
+        # 接收：中文消息走 targetLanguage=incoming -> 路由为 in->en
+        r_in = self.app.translate("中路没人", "auto", "incoming")
+        self.assertTrue(r_in["ok"])
+        self.assertEqual(r_in["translation"], "[in->en]中路没人")
+
+        # 发送：俄语消息走 targetLanguage=outgoing -> 路由为 out->zh-TW
+        r_out = self.app.translate("мид пусто", "auto", "outgoing")
+        self.assertTrue(r_out["ok"])
+        self.assertEqual(r_out["translation"], "[out->zh-TW]мид пусто")
+
+        # 通道开关隔离：关掉 receive_enabled 后，即便 receive_target_lang=en 也返回 receive_disabled
+        self.app.update_settings({"receive_enabled": False, "send_enabled": True})
+        r_dis = self.app.translate("中路没人", "auto", "incoming")
+        self.assertEqual(r_dis.get("skipped"), "receive_disabled")
+        self.app.update_settings({"receive_enabled": True})
+
+        # 同语种去重：若模型返回与原文规范化一致的文本，必须标记 already_target_language
+        class _EchoTranslator(_StubTranslator):
+            async def translate_full(self, text, direction, source_lang="en"):
+                return text + "!"
+
+        self.app.translator = _EchoTranslator()
+        r_same = self.app.translate("push yellow lane now", "auto", "incoming")
+        self.assertTrue(r_same["ok"])
+        self.assertEqual(r_same.get("skipped"), "already_target_language")
+        self.assertEqual(r_same["translation"], "push yellow lane now")
 
 
 if __name__ == "__main__":

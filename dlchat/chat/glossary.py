@@ -164,9 +164,11 @@ class Glossary:
     # ---- 查询 ----
 
     def exact_phrase(self, text: str, direction: str = "en->zh") -> str | None:
-        """整句命中聊天轮盘等固定短语。"""
+        """整句命中聊天轮盘等固定短语（仅英↔简中支持零延迟词典直译，其他目标语言交由模型）。"""
+        if direction not in ("en->zh", "out->zh", "zh->en", "in->en"):
+            return None
         key = text.strip().rstrip(".!。！").lower()
-        table = self.phrases if direction.startswith("en") else self._phrases_rev
+        table = self.phrases if direction in ("en->zh", "out->zh") else self._phrases_rev
         for src, dst in table.items():
             if src.strip().rstrip(".!。！").lower() == key:
                 return dst
@@ -195,7 +197,10 @@ class Glossary:
         """找出文本里命中的术语，返回 [(原文词, 译名)]。"""
         found: list[tuple[str, str]] = []
         seen: set[str] = set()
-        if direction.startswith("en"):
+        tgt = direction.split("->", 1)[1] if "->" in (direction or "") else "zh"
+        tgt_is_zh = tgt.lower().startswith("zh")
+        has_cjk = bool(re.search(r"[\u4e00-\u9fff]", text))
+        if direction.startswith("en") or (tgt_is_zh and not has_cjk):
             for en, zh in self._slang_sorted:
                 if en.lower() in seen:
                     continue
@@ -212,8 +217,8 @@ class Glossary:
                 if _contains_word(text, en):
                     found.append((en, item["zh"]))
                     seen.add(en.lower())
-        else:
-            # 中->英：先用**人工审校词条**（长短优先，允许单字：送=feed），
+        elif (direction.startswith("zh->") or has_cjk) and not tgt_is_zh:
+            # 中文 -> 外语：先用**人工审校词条**（长短优先，允许单字：送=feed），
             # 再用兜底反向索引。
             # ⚠️ 兜底那一层只认长度 ≥2 的中文词条：单字的（上=Up、秒=seconds、我=me）
             # 会污染提示词（实测 "他残血，上" 被注入 "上=Up"，译文变成 "he's low, Up"）。

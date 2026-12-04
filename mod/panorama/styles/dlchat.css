@@ -1,5 +1,6 @@
 /*
-	dlchat.css — 聊天译文与原文悬停。设置面板样式在 dlchat-ui.css。
+	dlchat.css — 聊天译文、原文悬停与极简状态指示（状态灯 + 一行状态提示）。
+	全部配置项均已收口至浏览器工作台 http://localhost:8791/settings，游戏内无弹窗界面。
 
 	设计体系：Deadlock Occult Noir（墨曜暖金，默认方案 A）
 	  1. 译文与游戏 1940s 暗黑神秘学美术融为一体：深炭墨底 + 暖羊皮纸白字 + 做旧黄铜左条
@@ -167,4 +168,28 @@
 .ChatMessage.DLChatChatInline .DLChatOriginal,
 .DLChatOriginalHidden {
 	visibility: collapse;
+}
+
+/* ---------------------------------------------------------------- 状态指示（零弹窗） */
+
+.DLChatDot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	margin-left: 8px;
+	margin-right: 3px;
+	vertical-align: center;
+	background-color: #7d7468;
+}
+.DLChatDot.DLChatDotOk { background-color: #5ac8a8; }
+.DLChatDot.DLChatDotWarn { background-color: #e5ae63; }
+.DLChatDot.DLChatDotBad { background-color: #e06c5c; }
+
+.DLChatStatus {
+	color: #e8cfa0;
+	font-size: 13px;
+	font-family: "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+	text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.85);
+	margin-left: 8px;
+	margin-bottom: 3px;
 }

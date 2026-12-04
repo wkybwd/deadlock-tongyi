@@ -25,9 +25,27 @@ import sys
 import time
 from pathlib import Path
 
-DEFAULT_GAME_DIR = Path(
-    r"D:\software\steam\steamapps\common\Deadlock\game"
+DEFAULT_GAME_DIRS = (
+    Path(r"D:\Program Files (x86)\Steam\steamapps\common\Deadlock\game"),
+    Path(r"D:\software\steam\steamapps\common\Deadlock\game"),
 )
+DEFAULT_GAME_DIR = next((p for p in DEFAULT_GAME_DIRS if p.exists()), DEFAULT_GAME_DIRS[0])
+
+# Valve 在新版将三路名称改为 Broadway / Greenwich / York（百老汇 / 格林威治 / 约克），
+# 但玩家手动打字仍高频使用旧颜色呼号（Missing Blue / Defend Green 等）；
+# 用 setdefault 兜底保留，不覆盖新版官方词条。
+LEGACY_LANE_PHRASES: dict[str, str] = {
+    "Missing Blue": "蓝路敌人消失",
+    "Missing Yellow": "黄路敌人消失",
+    "Missing Green": "绿路敌人消失",
+    "Missing Purple": "紫路敌人消失",
+    "Defend Blue": "防守蓝路",
+    "Defend Yellow": "防守黄路",
+    "Defend Green": "防守绿路",
+    "Push Blue": "推进蓝路",
+    "Push Yellow": "推进黄路",
+    "Push Green": "推进绿路",
+}
 
 # 要抽取的本地化模块：目录名 -> 分类
 MODULES: dict[str, str] = {
@@ -55,7 +73,7 @@ PLACEHOLDER_RE = re.compile(r"\{[^}]*\}|%[sdif]|<[^>]+>")
 #   1. 带 HTML 实体（&nbsp; / &amp;）
 #   2. 括号不配对（多出 } 或 %number% 这种残留）
 #   3. 英文以 : 结尾（"On Wall Hit:" 这种是句首标签，不是可替换的词）
-BAD_TERM_TEXT_RE = re.compile(r"&[a-z]+;|[{}]|[%$]\w|:\s*$", re.I)
+BAD_TERM_TEXT_RE = re.compile(r"&[a-z]+;|[{}]|[%$]\w|:\s*$|\\n|^DEV\s*-", re.I)
 # 剥掉占位符之后留下的"孤儿单位/连接词"：占位符没了，句子变成
 #   "Recast within s."、"Can't Pause for more seconds"、"Summon a Deadhead every stacks"
 # —— 这种条目注入提示词比不注入更糟（模型会照抄一句残句）。
@@ -317,6 +335,9 @@ def build(game_dir: Path) -> tuple[dict, dict, dict, dict, list[str]]:
                 templates[en_clean] = zh_clean
             else:
                 phrases[en_clean] = zh_clean
+
+    for en_phrase, zh_phrase in LEGACY_LANE_PHRASES.items():
+        phrases.setdefault(en_phrase, zh_phrase)
 
     return terms, phrases, templates, stats, notes
 

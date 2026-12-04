@@ -1,9 +1,16 @@
 {
+ "'s Ultimate is on cooldown": "的大招正在冷却",
+ "'s Ultimate is ready": "的大招好了",
  "Attack": "攻击",
- "Headed Blue": "往蓝路走了",
- "Headed Green": "往绿路走了",
- "Headed Yellow": "往黄路走了",
- "I can heal you": "我可以治疗你，",
- "Wait": "等待",
- "is Missing": "不见了"
+ "Buff Here": "增益在这里",
+ "Don't buy": "别出",
+ "Going to the Buff": "前往增益",
+ "Headed Broadway": "往百老汇走了",
+ "Headed Greenwich": "往格林威治走了",
+ "Headed York": "往约克走了",
+ "I have": "我有",
+ "I'm buying": "我在出",
+ "Ignore": "别管",
+ "Someone buy": "谁来出",
+ "is a good pick": "出的真好"
 }

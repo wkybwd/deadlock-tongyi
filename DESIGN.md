@@ -1,7 +1,7 @@
 ---
 version: beta
 name: Tongyi Occult Noir UI
-description: Unified Deadlock-native visual language for translation bubbles, in-game controls, and the local web configuration workbench.
+description: Unified Deadlock-native visual language for zero-popup in-game translation bubbles, minimal status indicators, and the local browser configuration workbench.
 colors:
   canvas: "#151311"
   surface: "#1c1916"
@@ -27,25 +27,6 @@ spacing:
   section-gap: "8px"
   row-height: "34px"
 components:
-  settingsPanel:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.panel}"
-    width: "368px"
-    height: "316px"
-  settingsSection:
-    backgroundColor: "{colors.surface}"
-    rounded: "{rounded.section}"
-    padding: "8px"
-  settingsControl:
-    backgroundColor: "{colors.raised}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.control}"
-    height: "34px"
-  settingsHint:
-    textColor: "{colors.muted}"
-  settingsDivider:
-    backgroundColor: "{colors.border}"
   connectionIndicatorSuccess:
     backgroundColor: "{colors.success}"
   connectionIndicatorWarning:
@@ -70,9 +51,9 @@ components:
 
 ## Overview
 
-Tongyi serves Chinese-speaking Deadlock players across three unified touchpoints: in-game translation bubbles (`dlchat.css` + `dlchat.js`), the compact in-game `/tongyi` match drawer (`dlchat-ui.css` + `chat.xml`), and the offline-capable browser configuration workbench (`dlchat/bridge/settings_page.py`).
+Tongyi serves Chinese-speaking Deadlock players across two clean, zero-friction touchpoints: zero-popup in-game translation bubbles + minimal status dot/line (`dlchat.css` + `dlchat.js` + `chat.xml`), and the offline-capable browser configuration workbench (`dlchat/bridge/settings_page.py`).
 
-All three surfaces share one Deadlock-native palette inspired by 1940s occult noir New York: obsidian charcoal surfaces, warm parchment typography, aged brass primary accents, and soul-jade active indicators. The in-game drawer focuses on fast mid-match toggles and quick recovery; full provider/endpoint setup, password-masked API key management, and live bubble previews live in the browser workbench, writing to the same `settings.json` source of truth.
+Both surfaces share one Deadlock-native palette inspired by 1940s occult noir New York: obsidian charcoal surfaces, warm parchment typography, aged brass primary accents, and soul-jade active indicators. All configuration—provider/endpoint setup, password-masked API key management, toggles, separator, trigger key, and live bubble previews—lives exclusively in the browser workbench (`http://localhost:8791/settings`), keeping the in-game HUD completely free of popup windows or extra buttons.
 
 ## Colors
 
@@ -89,13 +70,13 @@ Every CJK surface—including translation bubbles, chat inline text, and setting
 
 ## Layout
 
-Configuration is centralized in the local browser workbench (`http://localhost:8791/settings`); changes sync automatically into Deadlock over `/api/v1/health` and translation responses without recompiling the VPK.
+Configuration is 100% centralized in the local browser workbench (`http://localhost:8791/settings`); changes hot-sync automatically into Deadlock over idle `/api/v1/health` heartbeats (~15s) and translation responses without recompiling the VPK or restarting the game.
 
-The in-game `/tongyi` match utility card is compact (`368px × 316px`): a `50px` header with Close, a scrollable body (`fill-parent-flow(1.0)`) holding two immediate receive/send toggle switches plus status/error diagnostics and workbench URL hint, and a `44px` footer holding Test, Retranslate, History, and Refresh. Quick `/ty off` and `/ty on` chat commands also mute or resume translation without opening the card.
+Inside Deadlock, Tongyi renders zero popups and zero buttons—only an `8px` connection status dot (`#DLChatDot`) beside `#ChatInput` and an auto-fading single-line status label (`#DLChatStatus`) above `#ChatControls`. Players can mute or resume translation mid-match without touching the mouse via `/ty off` and `/ty on` in chat; typing `/tongyi` clears the input and displays the browser workbench URL on `#DLChatStatus`.
 
 ## Do's and Don'ts
 
-- Do keep `DESIGN.md`, `mod/panorama/styles/dlchat-ui.css`, `mod/panorama/styles/dlchat.css`, and `dlchat/bridge/settings_page.py` aligned on the same palette tokens.
+- Do keep `DESIGN.md`, `mod/panorama/styles/dlchat.css`, and `dlchat/bridge/settings_page.py` aligned on the same palette tokens.
 - Do preserve all official Deadlock Build 25614556 XML snippets and node contracts enforced by `scripts/check_mod_layouts.py`.
 - Do keep bubble inline styling three-state (`normal` / `pending` / `failed`) so failed bubbles never inherit normal colors.
 - Don't add external CDN assets to the local `/settings` workbench page.

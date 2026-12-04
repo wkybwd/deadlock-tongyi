@@ -55,14 +55,15 @@ from urllib.parse import parse_qs, urlparse
 from .. import paths
 from ..chat.glossary import Glossary
 from ..config import Config
-from ..settings import (MODEL_FIELDS, PROVIDERS, AppSettings, apply_to_config,
-                        effective_view, is_key_set, load_settings, provider_label,
-                        provider_models, reset_settings, save_settings, separator_text,
-                        settings_path)
+from ..settings import (MODEL_FIELDS, PROVIDERS, TARGET_LANG_CHOICES, AppSettings,
+                        apply_to_config, effective_view, is_key_set, load_settings,
+                        provider_label, provider_models, reset_settings, save_settings,
+                        separator_text, settings_path)
 from .settings_page import PAGE as SETTINGS_PAGE
 from .image_ipc import IPCError, ImageIPC, MAX_PARTS, png_bytes, validate_id
 from ..translate.cache import TranslationCache
 from ..translate.client import ChatTranslator, describe_error
+from ..translate.prompt import is_receive_direction, normalize_target, target_of
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +84,10 @@ BRIDGE_VERSION = "1.0.0"
 # 而 MAX_TEXT 允许 4000 字符的输入 —— 长消息以前必然撞门禁，玩家看到的是
 # "翻译失败"，点开面板是"未知原因"。现在主动截断并**明确告诉前端**，
 # 让游戏里能提示"译文过长，已截断"。
-TRANSLATION_BUDGET = {"en->zh": 64, "zh->en": 56}
+TRANSLATION_BUDGET = {
+    "en->zh": 64, "zh->en": 56, "zh->ja": 56, "zh->ko": 56, "zh->ru": 56, "zh->th": 56,
+    "zh": 64, "zh-TW": 64, "en": 56, "ja": 56, "ko": 56, "ru": 56, "th": 56,
+}
 # 截断标记刻意用**纯 ASCII**：整包会被转义成 \uXXXX，一个非 ASCII 字符要占 6 个字符，
 # 用 "…" 反而会把预算吃掉 6 个位置（等于白白少显示 5 个汉字）。ASCII 标记 = 1 个字符。
 TRUNCATION_SUFFIX = " ..."
@@ -93,23 +97,23 @@ def fit_translation(text: str, direction: str) -> tuple[str, bool]:
     """把译文压进通道预算；返回 (文本, 是否截断)。
 
     截断位置按**目标语言**选断点：
-      · 中文（en->zh）没有词边界，所以只认中文标点（。！？；、）——绝不能拿空格
-        当断点，否则整段中文会被判成"没有断点"从而硬切，看起来像被吃了半句；
-      · 英文（zh->en）认空格和 ASCII 标点，保证不切断单词。
+      · 中文/日文没有词边界，认中日标点（。！？；、）；
+      · 英文/韩/俄/泰认空格和 ASCII 标点，保证不切断单词。
     实在找不到断点就硬截 —— 宁可少半句，也不要让玩家看到"翻译失败"。
     """
-    budget = TRANSLATION_BUDGET.get(direction, 100) - len(TRUNCATION_SUFFIX)
+    tgt = target_of(direction)
+    budget = TRANSLATION_BUDGET.get(direction, TRANSLATION_BUDGET.get(tgt, 56)) - len(TRUNCATION_SUFFIX)
     if len(text) <= budget + len(TRUNCATION_SUFFIX):
         return text, False
     head = text[:budget]
-    marks = "。！？；、" if direction == "en->zh" else " \t.!?;,\n"
+    marks = "。！？；、" if tgt in ("zh", "zh-TW", "ja") else " \t.!?;,\n"
     cut = max(head.rfind(ch) for ch in marks)
     if cut >= budget // 2:            # 找到一个像句尾/词尾的位置
         head = head[:cut + 1]
     return head.rstrip() + TRUNCATION_SUFFIX, True
 
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
-# 非拉丁字母的语言（亚服/欧服混排里俄/日/韩/希/泰都很常见）。
+# 非拉丁字母的语言（亚服/欧服混排里俄/日/韩/希/泰/阿拉伯语以及带重音的拉丁语系都很常见）。
 # ⚠ 假名（日文）和谚文（韩文）必须在汉字之前判断：日文常含汉字（如「中路助けて」），
 # 先查 CJK 会把日文误判成中文从而静默跳过。
 KANA_RE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff]")
@@ -117,7 +121,17 @@ HANGUL_RE = re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]")
 CYRILLIC_RE = re.compile(r"[\u0400-\u04ff]")
 GREEK_RE = re.compile(r"[\u0370-\u03ff]")
 THAI_RE = re.compile(r"[\u0e00-\u0e7f]")
-_FOREIGN_LANGS = ("ru", "ja", "ko", "el", "th")
+ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
+ACCENTED_LATIN_RE = re.compile(r"[\u00c0-\u024f\u1e00-\u1eff]")
+_FOREIGN_LANGS = ("ru", "ja", "ko", "el", "th", "ar", "latin")
+_PUNCT_SPACE_RE = re.compile(r"[\s.,!?;:'\"`~()\[\]{}。，！？；：、“”‘’（）【】·…—\-]+")
+
+
+def _same_text(a: str, b: str) -> bool:
+    """规范化后比对译文与原文是否一致（防止已是目标语言的内容被重复渲染）。"""
+    na = _PUNCT_SPACE_RE.sub("", (a or "").strip().lower())
+    nb = _PUNCT_SPACE_RE.sub("", (b or "").strip().lower())
+    return bool(na) and na == nb
 
 # 来源在游戏通道里的单字母编码（字段名和取值都要短，见 settings_view 的注释）
 _PROVIDER_CODE = {"local": "l", "deepseek": "d", "openai": "o"}
@@ -334,7 +348,7 @@ class BridgeApp:
     # ---------- 翻译 ----------
 
     def translate(self, text: str, source: str = "auto",
-                  target: str = "zh-Hans") -> dict[str, Any]:
+                  target: str = "zh-Hans", channel: str = "") -> dict[str, Any]:
         text = (text or "").strip()
         if not text:
             return {"ok": False, "error": "empty_text"}
@@ -342,17 +356,47 @@ class BridgeApp:
             text = text[:MAX_TEXT]
         self.stats["requests"] += 1
 
-        direction = self._direction(text, source, target)
-        # 开关：按方向判断，关掉的方向直接原样返回（游戏侧也会显示"已关闭"）
-        if direction == "en->zh" and not self.settings.receive_enabled:
+        raw_tgt = (target or "").strip().lower()
+        eff_channel = channel
+        eff_target = target
+        if raw_tgt in ("incoming", "receive"):
+            eff_channel = "in"
+            eff_target = self.settings.receive_target_lang
+        elif raw_tgt in ("outgoing", "send") or (
+            (source or "").lower().startswith("zh")
+            and raw_tgt in ("", "auto")
+        ):
+            eff_channel = "out"
+            eff_target = self.settings.send_target_lang
+
+        # 通道开关优先判断（对称支持任意目标语言，避免 receive_target_lang=en 时误判成 send）
+        if eff_channel == "in" and not self.settings.receive_enabled:
             return {"ok": True, "translation": text, "skipped": "receive_disabled",
                     **self._ui_hints()}
-        if direction == "zh->en" and not self.settings.send_enabled:
+        if eff_channel == "out" and not self.settings.send_enabled:
             return {"ok": True, "translation": text, "skipped": "send_disabled",
                     **self._ui_hints()}
+
+        src_lang = self._detect_language(text)
+        direction = self._direction(text, source, eff_target, channel=eff_channel)
+        if not eff_channel and direction:
+            if is_receive_direction(direction) and not self.settings.receive_enabled:
+                return {"ok": True, "translation": text, "skipped": "receive_disabled",
+                        **self._ui_hints()}
+            if not is_receive_direction(direction) and not self.settings.send_enabled:
+                return {"ok": True, "translation": text, "skipped": "send_disabled",
+                        **self._ui_hints()}
         if direction is None:                      # 已经是目标语言 -> 不用翻
             return {"ok": True, "translation": text,
-                    "detectedLanguage": "zh" if CJK_RE.search(text) else "en",
+                    "detectedLanguage": src_lang,
+                    "skipped": "already_target_language", **self._ui_hints()}
+
+        # 接收方向目标是英文且原文已是已知英文常用短语/保留词：0ms 跳过，不耗模型
+        if (eff_channel == "in" and target_of(direction) == "en"
+                and src_lang == "en"
+                and text.strip().rstrip(".!").lower() in self.glossary.phrase_keys):
+            return {"ok": True, "translation": text,
+                    "detectedLanguage": "en",
                     "skipped": "already_target_language", **self._ui_hints()}
 
         # 没选模型时直接说清楚。否则请求会带着空模型名出去，拿回一句
@@ -363,13 +407,14 @@ class BridgeApp:
                     **self._ui_hints()}
 
         started = time.perf_counter()
-        # 源语言：用于挑提示词（英/俄各一套）。mod 会把俄语按字面报上来，
-        # 没报就按文本自己判断 —— 不能把俄语当英文硬翻。
-        # 必须在缓存查询之前算出来：缓存命中那条回包也要带上它。
-        src_lang = self._detect_language(text)
         cached = self.cache.get(text, direction)
         if cached:
             self.stats["cache_hits"] += 1
+            if _same_text(cached, text):
+                return {"ok": True, "translation": text,
+                        "detectedLanguage": self._detected(direction, src_lang),
+                        "viaCache": True, "skipped": "already_target_language",
+                        **self._ui_hints()}
             return {"ok": True, "translation": cached,
                     "detectedLanguage": self._detected(direction, src_lang), "viaCache": True,
                     **self._ui_hints()}
@@ -394,6 +439,10 @@ class BridgeApp:
         self.cache.put(text, direction, out)
         self._record_latency(direction, (time.perf_counter() - started) * 1000)
         self._last_activity = time.time()      # keep-alive 用它判断"刚翻译过"
+        if _same_text(out, text):
+            return {"ok": True, "translation": text,
+                    "detectedLanguage": self._detected(direction, src_lang),
+                    "skipped": "already_target_language", **self._ui_hints()}
         raw_len = len(out)
         out, truncated = fit_translation(out, direction)
         if truncated:
@@ -408,7 +457,8 @@ class BridgeApp:
         return result
 
     def _record_latency(self, direction: str, ms: float) -> None:
-        bucket = self._latencies.setdefault(direction, [])
+        key = "en->zh" if is_receive_direction(direction) else "zh->en"
+        bucket = self._latencies.setdefault(key, [])
         bucket.append(ms)
         if len(bucket) > 200:
             del bucket[:-200]
@@ -419,6 +469,8 @@ class BridgeApp:
             "displayMode": self.settings.display_mode,
             "showOriginal": self.settings.show_original_on_hover,
             "outgoingMode": self.settings.outgoing_mode,
+            "rtl": self.settings.receive_target_lang,
+            "stl": self.settings.send_target_lang,
             "receiveEnabled": self.settings.receive_enabled,
             "sendEnabled": self.settings.send_enabled,
             "trigger": self.settings.trigger,
@@ -633,10 +685,31 @@ class BridgeApp:
                     "hint": out["hint"], "provider": self.settings.provider,
                     "model": self.settings.model}
         detected = self._detect_language(text)
-        eff_target = target or ("en" if detected == "zh" else "zh-Hans")
-        direction = "zh->en" if eff_target.lower().startswith("en") else "en->zh"
+        default_recv = self.settings.receive_target_lang or "zh"
+        default_send = self.settings.send_target_lang or "en"
+        raw_t = (target or "").strip()
+        if not raw_t or raw_t.lower() == "auto":
+            # 沙盒自动模式：输入是接收目标语种时改走发送目标，否则走接收目标
+            if detected == default_recv or (default_recv == "zh-TW" and detected == "zh"):
+                tgt_code = default_send
+                channel = "out"
+            else:
+                tgt_code = default_recv
+                channel = "in"
+        elif raw_t.lower() in ("incoming", "receive"):
+            tgt_code = default_recv
+            channel = "in"
+        elif raw_t.lower() in ("outgoing", "send"):
+            tgt_code = default_send
+            channel = "out"
+        else:
+            tgt_code = normalize_target(raw_t)
+            if tgt_code not in TARGET_LANG_CHOICES:
+                tgt_code = default_recv
+            channel = "out"
+        direction = self._direction(text, source or "auto", tgt_code, channel=channel) or f"{detected}->{tgt_code}"
         t0 = time.perf_counter()
-        fwd = self.translate(text, source or "auto", eff_target)
+        fwd = self.translate(text, source or "auto", tgt_code, channel=channel)
         out["ms"] = round((time.perf_counter() - t0) * 1000)
         if not fwd.get("ok"):
             return {"ok": False, "error": fwd.get("error", "unknown"),
@@ -645,12 +718,15 @@ class BridgeApp:
                     "keySet": is_key_set(self.settings)}
         out["translation"] = fwd.get("translation")
         out["detectedLanguage"] = fwd.get("detectedLanguage") or detected
+        out["targetLanguage"] = tgt_code
         out["direction"] = direction
+        if fwd.get("skipped"):
+            out["skipped"] = fwd["skipped"]
         out["terms"] = [f"{s}={d}" for s, d in self.glossary.terms_for(text, direction, limit=6)]
         t1 = time.perf_counter()
-        back_src = "he is low, dive him" if direction == "zh->en" else "他残血，上"
-        back_tgt = "zh-Hans" if direction == "zh->en" else "en"
-        back = self.translate(back_src, "auto", back_tgt)
+        back_src = "he is low, dive him" if tgt_code != default_recv else "他残血，上"
+        back_tgt = default_recv if tgt_code != default_recv else default_send
+        back = self.translate(back_src, "auto", back_tgt, channel="in" if back_tgt == default_recv else "out")
         out["backMs"] = round((time.perf_counter() - t1) * 1000)
         out["back"] = back.get("translation") if back.get("ok") else back.get("error")
         return out
@@ -832,17 +908,18 @@ class BridgeApp:
             "version": BRIDGE_VERSION,
             "provider": active,
             "providers": [active, "openai-compatible"],
-            "fallbackProviders": [],
             "chatLog": {"enabled": False, "dir": "logs/chat"},
             "stats": dict(self.stats),
             "model": self.settings.model,
             "providerLabel": provider_label(self.settings.provider),
             "keySet": is_key_set(self.settings),
             # 附带轻量渲染提示：浏览器工作台保存后，游戏内每 15s 心跳自动热同步
-            # （气泡主题/字号、分隔符、触发键、收发开关无需重启游戏或重打 VPK）。
+            # （气泡主题/字号、分隔符、触发键、收发开关与目标语言无需重启游戏或重打 VPK）。
             "displayMode": self.settings.display_mode,
             "showOriginal": self.settings.show_original_on_hover,
             "outgoingMode": self.settings.outgoing_mode,
+            "rtl": self.settings.receive_target_lang,
+            "stl": self.settings.send_target_lang,
             "receiveEnabled": self.settings.receive_enabled,
             "sendEnabled": self.settings.send_enabled,
             "trigger": self.settings.trigger,
@@ -863,6 +940,70 @@ class BridgeApp:
             data = {en: item["zh"] for en, item in self.glossary.terms.items()
                     if item.get("cat") in ("hero", "item")}
         return {"ok": True, "count": len(data), "names": data}
+
+    def glossary_view(self, category: str = "all", query: str = "",
+                      page: int = 1, page_size: int = 50) -> dict[str, Any]:
+        """术语词库浏览视图：按分类筛选、关键词搜索（英/中/别名）与分页返回。"""
+        cat_order = {"hero": 0, "item": 1, "slang": 2, "phrase": 3,
+                     "ability": 4, "status": 5, "keep": 6, "ui": 7}
+        rows: list[dict[str, Any]] = []
+        for en, item in self.glossary.terms.items():
+            cat = item.get("cat") or "ui"
+            rows.append({
+                "en": en,
+                "zh": item.get("zh") or "",
+                "cat": cat,
+                "aliases": list(item.get("aliases") or []),
+            })
+        seen_slang: set[str] = set()
+        for en, zh in self.glossary.slang.items():
+            seen_slang.add(f"{en.lower()}|{zh}")
+            rows.append({"en": en, "zh": zh, "cat": "slang", "aliases": []})
+        for zh, en in self.glossary.zh_terms.items():
+            sig = f"{en.lower()}|{zh}"
+            if sig not in seen_slang:
+                rows.append({"en": en, "zh": zh, "cat": "slang", "aliases": ["中→外常用"]})
+        for en, zh in self.glossary.phrases.items():
+            rows.append({"en": en, "zh": zh, "cat": "phrase", "aliases": []})
+        for zh, en in self.glossary.phrases_zh.items():
+            rows.append({"en": en, "zh": zh, "cat": "phrase", "aliases": ["中文直译"]})
+        for w in self.glossary.keep:
+            rows.append({"en": w, "zh": "保留英文原样", "cat": "keep", "aliases": []})
+
+        counts: dict[str, int] = {"all": len(rows)}
+        for r in rows:
+            counts[r["cat"]] = counts.get(r["cat"], 0) + 1
+
+        want_cat = (category or "all").strip().lower()
+        q = (query or "").strip().lower()
+        filtered: list[dict[str, Any]] = []
+        for r in rows:
+            if want_cat != "all" and r["cat"] != want_cat:
+                continue
+            if q:
+                hay = (r["en"] + " " + r["zh"] + " " + " ".join(r["aliases"])).lower()
+                if q not in hay:
+                    continue
+            filtered.append(r)
+
+        filtered.sort(key=lambda r: (cat_order.get(r["cat"], 99), r["en"].lower()))
+        size = max(10, min(int(page_size or 50), 100))
+        total = len(filtered)
+        pages = max(1, (total + size - 1) // size)
+        cur = max(1, min(int(page or 1), pages))
+        start = (cur - 1) * size
+        return {
+            "ok": True,
+            "meta": dict(self.glossary.meta or {}),
+            "counts": counts,
+            "category": want_cat,
+            "query": query,
+            "total": total,
+            "page": cur,
+            "pageSize": size,
+            "pages": pages,
+            "items": filtered[start:start + size],
+        }
 
     def config_view(self) -> dict[str, Any]:
         """给 mod 设置面板看的配置（只读展示；不含任何密钥）。"""
@@ -904,12 +1045,12 @@ class BridgeApp:
     def _detect_language(text: str) -> str:
         """按字面判断源语言，给提示词和方向用。
 
-        返回 "ja" / "ko" / "zh" / "ru" / "el" / "th" / "en"。
+        返回 "ja" / "ko" / "zh" / "ru" / "el" / "th" / "ar" / "latin" / "en"。
         判断顺序很重要：
           1. 假名（日文）与谚文（韩文）必须在纯汉字之前 —— 含汉字的日文（如「中路助けて」）
              若先查汉字会被误判成中文从而静默跳过；
           2. 纯汉字（含中英混排「上 mid」）判成中文；
-          3. 其次是西里尔 / 希腊 / 泰文，剩下的当英文。
+          3. 其次是西里尔 / 希腊 / 泰文 / 阿拉伯 / 带重音拉丁语系，剩下纯 ASCII 当英文。
         """
         if KANA_RE.search(text):
             return "ja"
@@ -923,29 +1064,57 @@ class BridgeApp:
             return "el"
         if THAI_RE.search(text):
             return "th"
+        if ARABIC_RE.search(text):
+            return "ar"
+        if ACCENTED_LATIN_RE.search(text):
+            return "latin"
         return "en"
 
     @staticmethod
-    def _direction(text: str, source: str, target: str) -> str | None:
-        """(文本, 源语言, 目标语言) -> 内部方向；None 表示不需要翻译。"""
-        tgt = (target or "zh-Hans").lower()
-        want_zh = tgt.startswith("zh")
-        src = (source or "auto").lower()
-        if src.startswith("zh"):
-            return None if want_zh else "zh->en"
-        if src.startswith("en"):
-            return "en->zh" if want_zh else None
-        # 俄/日/韩/希/泰：目标不是中文时没有对应的提示词，直接原样返回（不硬翻）
-        if src.startswith(_FOREIGN_LANGS):
-            return "en->zh" if want_zh else None
-        # auto：按文本自己判断（假名/谚文优先于汉字，其次西里尔/希腊/泰文，剩下当英文）
-        if src == "auto":
-            detected = BridgeApp._detect_language(text)
-            if detected == "zh":
-                return None if want_zh else "zh->en"
-            if detected in _FOREIGN_LANGS:
-                return "en->zh" if want_zh else None
-        return "en->zh" if want_zh else None
+    def _direction(text: str, source: str, target: str,
+                   channel: str = "") -> str | None:
+        """(文本, 源语言, 目标语言, 通道) -> 内部方向；None 表示明确已是目标语言无需翻译。
+
+        方向命名约定：
+          · 接收（channel="in"）：目标为 zh 时保持 "en->zh"（复用历史/缓存/词典），其他目标为 "in->{tgt}"
+          · 发送（channel="out"）：中文源且目标非 zh 时为 "zh->{tgt}"，其余为 "out->{tgt}"
+          · 兼容直接调用（channel=""）：目标为 zh 返回 "en->zh"，中文源返回 "zh->{tgt}"，其余跨语种返回 "out->{tgt}"
+        """
+        tgt = normalize_target(target or "zh-Hans")
+        src_raw = (source or "auto").strip().lower()
+        explicit_src = "" if src_raw in ("", "auto") else normalize_target(src_raw) if src_raw in (
+            "zh-tw", "zh-hant", "tw", "hant", "zh-hk"
+        ) else src_raw[:2]
+        detected = explicit_src or BridgeApp._detect_language(text)
+
+        # 1. 明确已是目标语种时直接跳过（注意：zh-TW 允许从简体中文 zh 转换，不跳过）
+        if tgt == "zh" and detected == "zh":
+            return None
+        if tgt == "zh-TW" and explicit_src == "zh-TW":
+            return None
+        if tgt in ("ja", "ko", "ru", "th") and detected == tgt:
+            return None
+        if tgt == "en":
+            if explicit_src == "en":
+                return None
+            # 纯 ASCII 在无显式通道（离线单测/直调）下按英文直通；
+            # 游戏内接收/发送/沙盒走模型 + _same_text 去重，从而兼容法/德/西/拼音等纯 ASCII 非英语输入。
+            if not channel and detected == "en":
+                return None
+
+        # 2. 按通道构造方向键
+        if channel == "in":
+            return "en->zh" if tgt == "zh" else f"in->{tgt}"
+        if channel == "out":
+            if detected == "zh" and tgt != "zh":
+                return f"zh->{tgt}"
+            return f"out->{tgt}"
+        # 兼容未传 channel 的直接调用
+        if tgt == "zh":
+            return "en->zh"
+        if detected == "zh":
+            return f"zh->{tgt}"
+        return f"out->{tgt}"
 
 
 def _load_game_names() -> dict[str, str]:
@@ -1228,6 +1397,19 @@ def _api_result(app: BridgeApp, path: str, query: dict[str, list[str]], body: An
             return app.health(), 200
         if path == "/api/v1/gamenames":
             return app.game_names(), 200
+        if path == "/api/v1/glossary":
+            cat = (query.get("cat") or ["all"])[0]
+            q_str = (query.get("q") or [""])[0]
+            try:
+                page = int((query.get("page") or ["1"])[0])
+            except ValueError:
+                page = 1
+            try:
+                page_size = int((query.get("page_size") or ["50"])[0])
+            except ValueError:
+                page_size = 50
+            return app.glossary_view(category=cat, query=q_str,
+                                     page=page, page_size=page_size), 200
         if path == "/api/v1/config":
             return app.config_view(), 200
         if path in ("/api/v1/translate", "/api/v1/test"):

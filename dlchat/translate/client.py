@@ -21,7 +21,7 @@ from openai import AsyncOpenAI
 
 from ..chat.glossary import Glossary
 from ..config import TranslateSection
-from .prompt import build_messages
+from .prompt import build_messages, is_receive_direction, target_of
 
 logger = logging.getLogger(__name__)
 
@@ -163,13 +163,14 @@ class ChatTranslator:
             yield exact
             return
 
-        prepared, stash, locked = self._prepare(text, direction)
+        prepared, stash, locked = self._prepare(text, direction, source_lang)
         # 俚语替换后整句已经没有拉丁字母（ty / b b b / gg / thx 这类）：
         # 该翻的都在词典里翻好了，直接返回，省一次模型调用，
         # 也避免模型把替换后的"谢谢"又翻成"没事"这种莫名其妙的结果。
-        # ⚠ 仅对英文源语言生效：俄/日/韩/希/泰等非拉丁文字本来就没有拉丁字母，
+        # ⚠ 仅对英文源语言且目标是简体中文生效：非拉丁文字本来就没有拉丁字母，
         # 不加 source_lang 判断会把整句外语原文原封不动当"直译结果"吐回去！
-        if (direction == "en->zh" and (source_lang or "en").lower().startswith("en")
+        if (target_of(direction) == "zh"
+                and (source_lang or "en").lower().startswith("en")
                 and not _LATIN_RE.search(prepared)):
             done = re.sub(r"\s{2,}", " ", self.glossary.restore(prepared, stash)).strip()
             if done:
@@ -330,10 +331,12 @@ class ChatTranslator:
             logger.debug("短语直译命中: %r -> %r", text, hit)
         return hit
 
-    def _prepare(self, text: str, direction: str) -> tuple[str, dict[str, str],
-                                                          list[tuple[str, str]]]:
+    def _prepare(self, text: str, direction: str,
+                 source_lang: str = "en") -> tuple[str, dict[str, str],
+                                                   list[tuple[str, str]]]:
         """译前改写。返回 (改写后文本, 占位符表, 已预先译好的词表)。"""
-        if direction == "en->zh":
+        if (target_of(direction) == "zh"
+                and (source_lang or "en").lower().startswith("en")):
             return self.glossary.apply_slang(text)
         return text, {}, []
 
@@ -366,7 +369,7 @@ class ChatTranslator:
 
     def _history_for(self, direction: str) -> list[tuple[str, str]]:
         # 对称地：发送方向不带上文（见 _remember）
-        if self.cfg.context_window <= 0 or direction != "en->zh":
+        if self.cfg.context_window <= 0 or not is_receive_direction(direction):
             return []
         hist = self._history.get(direction)
         return list(hist) if hist else []
@@ -374,7 +377,7 @@ class ChatTranslator:
     def _remember(self, direction: str, src: str, dst: str) -> None:
         # 只给**接收**方向记上下文：发送方向是"我自己要说的话"，
         # 屏幕上别人的聊天历史对它没有消歧价值，只会白烧 token。
-        if self.cfg.context_window <= 0 or direction != "en->zh":
+        if self.cfg.context_window <= 0 or not is_receive_direction(direction):
             return
         hist = self._history.get(direction)
         if hist is None:
@@ -408,10 +411,10 @@ class ChatTranslator:
         if _REFUSAL_RE.search(text):
             logger.warning("疑似模型拒绝翻译，丢弃: %r", text[:60])
             return ""
-        # 英/俄 -> 中：整句没有一个汉字，多半是复读原文或输出拼音
+        # 任意语言 -> 中文（简/繁）：整句没有一个汉字，多半是复读原文或输出拼音
         # -> 当失败处理（会触发重试）。俄语方向尤其重要：西里尔字母被原样
         # 带回来时，玩家看到的是一串看不懂的俄文，比"翻译失败"更糟。
-        if (direction == "en->zh" and len(text) > 12
+        if (target_of(direction) in ("zh", "zh-TW") and len(text) > 12
                 and not re.search(r"[\u4e00-\u9fff]", text)):
             logger.warning("译文疑似未翻译（无汉字，源语言 %s），丢弃: %r",
                            source_lang, text[:60])

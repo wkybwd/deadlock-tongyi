@@ -62,13 +62,20 @@
 	var TRIGGER = "   ";               // 触发转换：连按三下空格（设置里可切成两下）
 	var CJK_RE = /[\u3400-\u9fbf\uf900-\ufaff\uff00-\uffef]/;
 	var ASCII_LETTER_RE = /[A-Za-z]/;
-	// 亚服/欧服常见非拉丁语系：日语假名、韩语谚文、俄语西里尔、希腊语、泰语。
+	// 全球多语字面识别：日语假名、韩语谚文、俄语西里尔、希腊语、泰语、阿拉伯语、重音拉丁字母。
 	// ⚠ 假名与谚文必须在纯汉字之前判断：含汉字的日文（如「中路助けて」）不能被误判成中文。
 	var KANA_RE = /[\u3040-\u30ff\u31f0-\u31ff]/;
 	var HANGUL_RE = /[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/;
 	var CYRILLIC_RE = /[\u0400-\u04ff]/;
 	var GREEK_RE = /[\u0370-\u03ff]/;
 	var THAI_RE = /[\u0e00-\u0e7f]/;
+	var ARABIC_RE = /[\u0600-\u06ff]/;
+	var ACCENTED_LATIN_RE = /[\u00c0-\u024f\u1e00-\u1eff]/;
+	// 任意包含可翻译文字的语种（拉丁/西里尔/希腊/阿拉伯/泰文/假名/汉字/谚文）
+	var TRANSLATABLE_RE = /[A-Za-z\u00c0-\u024f\u1e00-\u1eff\u0370-\u03ff\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f\u3040-\u30ff\u31f0-\u31ff\u3400-\u9fbf\uf900-\ufaff\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/;
+	// 通用游戏短缩写：输入框里敲完空格不误触发发送翻译
+	var KEEP_SEND_RE = /^(?:gg|wp|ggwp|ez|gl|hf|glhf|afk|brb|mb|ns|nt|ok)$/i;
+	var NORM_EQ_RE = /[\s.,!?;:'"`~()\[\]{}。，！？；：、“”‘’（）【】·…—\-]+/g;
 	// 为什么留这条：Panorama 脚本没法直接看 console，出问题时只能靠"把日志推到桥"。
 	// 但**每一条日志都是一次串行往返**（通道是单槽的：一次页面导航 + title 轮询），
 	// 一条消息翻译成功能产生 2 条日志 ⇒ 3 条消息 ≈ 6 次导航，通道开销直接翻倍。
@@ -86,23 +93,6 @@
 
 	function nowSeconds() {
 		try { return Date.now() / 1000; } catch (e) { return tickCount * 0.1; }
-	}
-
-	// compact 设置响应用的是**短键**：那个包要经 HTML 文档标题传回游戏，长度是硬约束
-	// （实测本地长模型名已经占到 378/380 字符）。桥那边为了给用户自己的模型名腾地方，
-	// 把字段名压成了一个词：recv/send/disp/out/hover/trig/keep/gloss/prv/ctx。
-	// 这里集中翻译一次，别在业务代码里到处出现 c.recv 这种天书。
-	function compact(res) {
-		res = res || {};
-		return {
-			recv: res.recv, send: res.send, disp: res.disp, out: res.out,
-			hover: res.hover, trig: res.trig, keep: res.keep, gloss: res.gloss,
-			prv: res.prv, sep: res.sep, bt: res.bt, model: res.model, ctx: res.ctx,
-			// 下面这些在响应被裁剪时会缺席，读的时候一律带默认值
-			persisted: res.persisted, req: res.req, hit: res.hit,
-			latIn: res.latIn, latOut: res.latOut, vram: res.vram,
-			loaded: res.loaded, keySet: res.keySet, trimmed: res.trimmed
-		};
 	}
 
 	// Panorama 没有 setInterval，只能自己用 $.Schedule 串起来
@@ -425,7 +415,7 @@
 		return !CJK_RE.test(s) && !KANA_RE.test(s) && !HANGUL_RE.test(s) && ASCII_LETTER_RE.test(s);
 	}
 
-	// 非英语外语字面识别（日/韩/俄/希/泰），返回给桥选提示词用的语言短码。
+	// 非英语外语字面识别（日/韩/俄/希/泰/阿/重音拉丁），返回语言短码。
 	// 日文假名与韩文谚文必须在纯汉字之前识别，否则含汉字日文会被当成中文跳过。
 	function looksForeign(s) {
 		if (KANA_RE.test(s)) return "ja";
@@ -433,7 +423,32 @@
 		if (CYRILLIC_RE.test(s)) return "ru";
 		if (GREEK_RE.test(s)) return "el";
 		if (THAI_RE.test(s)) return "th";
+		if (ARABIC_RE.test(s)) return "ar";
+		if (ACCENTED_LATIN_RE.test(s)) return "latin";
 		return "";
+	}
+
+	// 是否包含任意语种的可翻译文本（过滤纯数字/纯标点/空串）
+	function hasTranslatableChars(s) {
+		return TRANSLATABLE_RE.test(String(s || ""));
+	}
+
+	// 字面上已明确属于目标语种时，在客户端 0ms 直接放行，避免无效请求。
+	// 注意：en（拉丁字母可能是法/德/西/拼音）与 zh-TW（可能是简体中文）不做客户端误杀，
+	// 交给桥与模型判别并由 normEq/already_target_language 去重。
+	function alreadyTargetScript(s, tgt) {
+		if (tgt === "zh") return looksChinese(s);
+		if (tgt === "ja") return KANA_RE.test(s);
+		if (tgt === "ko") return HANGUL_RE.test(s);
+		if (tgt === "ru") return CYRILLIC_RE.test(s);
+		if (tgt === "th") return THAI_RE.test(s);
+		return false;
+	}
+
+	function normEq(a, b) {
+		var na = String(a || "").toLowerCase().replace(NORM_EQ_RE, "");
+		var nb = String(b || "").toLowerCase().replace(NORM_EQ_RE, "");
+		return !!na && na === nb;
 	}
 
 	// 兼容旧内部命名
@@ -471,6 +486,8 @@
 		hints: {             // 桥随响应带回来的渲染提示（跟随设置即时生效）
 			displayMode: "bilingual",
 			outgoingMode: "bilingual",
+			receiveTargetLang: "zh",
+			sendTargetLang: "en",
 			separator: " | ",
 			bubbleTheme: "noir",
 			bubbleFontSize: 14,
@@ -577,6 +594,23 @@
 		return channel.hints.displayMode || "bilingual";
 	}
 
+	var TARGET_LANG_LABEL = {
+		zh: "简体中文", "zh-TW": "繁體中文", en: "英文", ja: "日语", ko: "韩语", ru: "俄语", th: "泰语"
+	};
+	var TARGET_LANG_SHORT = {
+		zh: "简中", "zh-TW": "繁中", en: "英", ja: "日", ko: "韩", ru: "俄", th: "泰"
+	};
+
+	function receiveTargetLang() {
+		var code = channel.hints.receiveTargetLang || "zh";
+		return TARGET_LANG_LABEL[code] ? code : "zh";
+	}
+
+	function sendTargetLang() {
+		var code = channel.hints.sendTargetLang || "en";
+		return TARGET_LANG_LABEL[code] ? code : "en";
+	}
+
 	// 把桥响应里附带的渲染提示落进 channel.hints，并在气泡样式变更时立刻重绘可见气泡。
 	// health 每 15s 心跳也会带这些字段：玩家在浏览器工作台点保存后无需重启或手刷即刻同步。
 	function applyHints(result) {
@@ -584,16 +618,25 @@
 		var bubbleChanged = false;
 		if (result.displayMode) channel.hints.displayMode = result.displayMode;
 		if (result.outgoingMode) channel.hints.outgoingMode = result.outgoingMode;
+		var rtl = result.rtl || result.receiveTargetLang;
+		if (rtl && TARGET_LANG_LABEL[rtl]) {
+			if (rtl !== channel.hints.receiveTargetLang) {
+				channel.hints.receiveTargetLang = rtl;
+				cacheClear();
+			}
+		}
+		var stl = result.stl || result.sendTargetLang;
+		if (stl && TARGET_LANG_LABEL[stl]) {
+			channel.hints.sendTargetLang = stl;
+		}
 		if (typeof result.showOriginal === "boolean") {
 			channel.hints.showOriginal = result.showOriginal;
 		}
 		if (typeof result.receiveEnabled === "boolean") {
 			channel.hints.receiveEnabled = result.receiveEnabled;
-			if (ui.local) ui.local.receive_enabled = result.receiveEnabled;
 		}
 		if (typeof result.sendEnabled === "boolean") {
 			channel.hints.sendEnabled = result.sendEnabled;
-			if (ui.local) ui.local.send_enabled = result.sendEnabled;
 		}
 		if (result.trigger) channel.hints.trigger = result.trigger;
 		if (typeof result.separator === "string" && result.separator) {
@@ -611,7 +654,6 @@
 			}
 		}
 		if (bubbleChanged) restyleVisibleBubbles();
-		if (ui.open) ui.render();
 		return bubbleChanged;
 	}
 
@@ -745,245 +787,38 @@
 		}
 	}
 
-	// ---------------------------------------------------------------- 对局应急控制卡
-	// 全部详细配置已收口至浏览器工作台 http://localhost:8791/settings，
-	// 游戏内仅保留收/发快捷总开关（点击即刻写回桥）、重译最近、最近译文、试翻与诊断状态。
-	var ui = {
-		open: false,
-		local: null,            // 从桥同步的只读快照 + 两个即时开关
-		remote: null,           // 上一次从桥读回来的 compact 视图
-		keySet: true,           // 云端来源的密钥是否配好
+	// ---------------------------------------------------------------- 状态辅助与免鼠标快捷开关
+	// 游戏内零弹窗：全部配置统一在浏览器工作台 http://localhost:8791/settings 完成，
+	// 保存后经心跳自动热同步；对局内仅留 8px 状态灯、自动淡出状态行与 /ty on|off 命令。
+	function findPanelById(id) {
+		var root = null;
+		try { root = $.GetContextPanel(); } catch (e) { return null; }
+		var found = null;
+		try { found = root.FindChildTraverse(id); } catch (e) {}
+		return isValid(found) ? found : null;
+	}
 
-		PROVIDER: {
-			byCode: { l: "local", d: "deepseek", o: "openai" },
-			byName: { local: "l", deepseek: "d", openai: "o" },
-			label: { local: "本地 Ollama", deepseek: "DeepSeek 云端", openai: "自定义端点" },
-			short: { local: "本地", deepseek: "DeepSeek", openai: "自定义" }
-		},
-
-		SEP_TEXT: { pipe: " | ", full: " ｜ ", dot: " · ", arrow: " › ", space: "  " },
-		SEP_NAME: { p: "pipe", f: "full", d: "dot", a: "arrow", s: "space" },
-
-		providerName: function () {
-			return (this.local && this.local.provider) || "deepseek";
-		},
-
-		isCloud: function () {
-			return this.providerName() !== "local";
-		},
-
-		el: function (id) {
-			var root = null;
-			try { root = $.GetContextPanel(); } catch (e) { return null; }
-			var found = null;
-			try { found = root.FindChildTraverse(id); } catch (e) {}
-			return isValid(found) ? found : null;
-		},
-
-		setText: function (id, text) {
-			var el = this.el(id);
-			if (el) writeText(el, text);
-		},
-
-		render: function () {
-			var recvOn = this.local ? !!this.local.receive_enabled
-				: (channel.hints.receiveEnabled !== false);
-			var sendOn = this.local ? !!this.local.send_enabled
-				: (channel.hints.sendEnabled !== false);
-			this.setText("DLChatSet_receive_l", recvOn ? "开" : "关");
-			this.setText("DLChatSet_send_l", sendOn ? "开" : "关");
-			var toggles = { DLChatSet_receive: recvOn, DLChatSet_send: sendOn };
-			for (var id in toggles) {
-				var control = this.el(id);
-				setClass(control, "DLChatValueOn", !!toggles[id]);
-				setClass(control, "DLChatValueOff", !toggles[id]);
-			}
-			this.renderFailure();
-		},
-
-		// "最近错误"那一行：一直留着，直到下一次翻译成功才清掉。
-		renderFailure: function () {
-			var row = this.el("DLChatSetFailRow");
-			var label = this.el("DLChatSetFail");
-			var has = !!lastFailure.text;
-			if (row) setClass(row, "DLChatRowHidden", !has);
-			if (label) writeText(label, has ? lastFailure.text : "");
-		},
-
-		// 点一下收/发开关：立即本地生效 + 异步落盘给桥，不再需要单独点"保存"。
-		toggle: function (key) {
-			if (key !== "receive_enabled" && key !== "send_enabled") return;
-			if (!this.local) {
-				this.local = {
-					receive_enabled: channel.hints.receiveEnabled !== false,
-					send_enabled: channel.hints.sendEnabled !== false
-				};
-			}
-			var next = !this.local[key];
-			this.local[key] = next;
-			if (key === "receive_enabled") channel.hints.receiveEnabled = next;
-			if (key === "send_enabled") channel.hints.sendEnabled = next;
-			this.render();
-			var payload = {};
-			payload[key] = next;
-			var self = this;
-			var labelName = key === "receive_enabled" ? "接收翻译" : "发送翻译";
-			bus.send("settings", payload, REQUEST_TIMEOUT, function (res) {
-				if (res && res.ok) {
-					if (res.settings) self.applyCompact(res.settings);
-					status.show(labelName + (next ? "已开启" : "已暂停"), 3);
-				} else {
-					self.status("同步开关失败：" + shortError(res && res.error));
+	// 聊天命令 /ty on | /ty off：不用唤鼠标，一键静音或恢复收发翻译，并异步写回桥端。
+	function setAllEnabled(on) {
+		var want = !!on;
+		channel.hints.receiveEnabled = want;
+		channel.hints.sendEnabled = want;
+		status.show(want ? "通译已恢复翻译" : "通译已暂停（输入 /ty on 恢复）", 4);
+		bus.send("settings", { receive_enabled: want, send_enabled: want },
+			REQUEST_TIMEOUT, function (res) {
+				if (res && !res.ok) {
+					status.show("同步开关失败：" + shortError(res.error), 5);
 				}
 			});
-		},
+	}
 
-		// 聊天命令 /ty on | /ty off：不用唤鼠标，一键静音或恢复收发翻译。
-		setAllEnabled: function (on) {
-			var want = !!on;
-			if (!this.local) this.local = {};
-			this.local.receive_enabled = want;
-			this.local.send_enabled = want;
-			channel.hints.receiveEnabled = want;
-			channel.hints.sendEnabled = want;
-			this.render();
-			status.show(want ? "通译已恢复翻译" : "通译已暂停（输入 /ty on 恢复）", 4);
-			var self = this;
-			bus.send("settings", { receive_enabled: want, send_enabled: want },
-				REQUEST_TIMEOUT, function (res) {
-					if (res && res.ok && res.settings) self.applyCompact(res.settings);
-				});
-		},
-
-		status: function (text) { this.setText("DLChatSetStatus", text); },
-		testText: function (text) { this.setText("DLChatSetTest", text); },
-
-		// 把 compact 响应的短键解成内部只读快照，同时同步到 channel.hints。
-		decodeCompact: function (res) {
-			var c = compact(res);
-			if (c.disp === undefined || c.trig === undefined || c.model === undefined) {
-				return null;
-			}
-			var bt = decodeBubbleCode(c.bt) || {};
-			return {
-				receive_enabled: !!c.recv,
-				send_enabled: !!c.send,
-				display_mode: c.disp,
-				outgoing_mode: c.out || "bilingual",
-				show_original_on_hover: !!c.hover,
-				trigger: c.trig,
-				keep_alive: c.keep,
-				glossary: !!c.gloss,
-				provider: this.PROVIDER.byCode[c.prv] || "local",
-				separator: this.SEP_NAME[c.sep] || "pipe",
-				bubble_theme: bt.theme || "noir",
-				bubble_font_size: bt.size || 14,
-				context_rounds: (c.ctx === 0 || c.ctx) ? Number(c.ctx) : 1,
-				model: c.model
-			};
-		},
-
-		applyCompact: function (res) {
-			var c = compact(res);
-			var decoded = this.decodeCompact(res);
-			if (!decoded) return false;
-			this.remote = res;
-			this.local = decoded;
-			this.persisted = !!c.persisted;
-			this.keySet = c.keySet !== false;
-			applyHints({
-				displayMode: decoded.display_mode,
-				outgoingMode: decoded.outgoing_mode,
-				showOriginal: decoded.show_original_on_hover,
-				receiveEnabled: decoded.receive_enabled,
-				sendEnabled: decoded.send_enabled,
-				trigger: decoded.trigger,
-				separator: this.SEP_TEXT[decoded.separator] || " | ",
-				bt: encodeBubbleCode(decoded.bubble_theme, decoded.bubble_font_size)
-			});
-			this.render();
-			this.status(this.summary());
-			return true;
-		},
-
-		// 打开应急卡：显示 + 拉取最新状态（同步网页端刚改好的配置）
-		show: function () {
-			var panel = this.el("DLChatSettings");
-			if (!panel) return;
-			setClass(panel, "DLChatSettingsOpen", true);
-			this.open = true;
-			this.render();
-			this.status("同步最新配置…");
-			var self = this;
-			bus.send("settings", { view: "compact" }, REQUEST_TIMEOUT, function (res) {
-				if (!res || !res.ok) {
-					self.status("读取失败：" + shortError(res && res.error));
-					return;
-				}
-				if (!self.applyCompact(res)) {
-					self.status("状态回包不完整，请点「刷新」重试");
-				}
-			});
-		},
-
-		summary: function () {
-			var s = compact(this.remote);
-			var beText = "";
-			var pname = this.providerName();
-			if (!this.keySet && pname !== "local") {
-				beText = " · ⚠ 没配 API Key（请打开 http://localhost:8791/settings）";
-			} else if (this.isCloud()) {
-				beText = " · " + (this.PROVIDER.short[pname] || pname)
-					+ (s.model ? ("/" + s.model) : "");
-			} else if (s.loaded === false) beText = " · 本地模型未载入";
-			else if (typeof s.vram === "number" && s.vram >= 0) {
-				beText = " · 本地 " + s.vram + "% 显存";
-			} else {
-				beText = " · " + (this.PROVIDER.short[pname] || pname);
-			}
-			var link = bus.bridgeUp ? "已连通"
-				: (bus.consecutiveFailures >= 2 ? "当前界面暂未连通" : "检测中");
-			return "连接：" + link
-				+ beText
-				+ " · 请求 " + (s.req || 0) + " / 命中 " + (s.hit || 0)
-				+ " · 延迟 英→中 " + (s.latIn ? s.latIn + "ms" : "-")
-				+ " / 中→英 " + (s.latOut ? s.latOut + "ms" : "-");
-		},
-
-		hide: function () {
-			var panel = this.el("DLChatSettings");
-			if (panel) setClass(panel, "DLChatSettingsOpen", false);
-			this.open = false;
-		}
-	};
-
-	// 快捷键：**不提供了**。曾经用 $.RegisterKeyBind 试绑 F8（panel / namespace 两种
-	// 首参都试过），实测按了没反应 —— Panorama 这边绑不出可用的全局键。
-	// 打开设置面板请用聊天命令 /tongyi，或输入框那行的「设置」按钮。
+	// 快捷键：**不提供了**。曾经用 $.RegisterKeyBind 试绑 F8，实测按了没反应。
 	// channel.hotkey 这个字段保留：串口工具（scripts/mod_log.py）会读它，恒为 "none"。
 	function noHotkey() {
 		channel.hotkey = "none";
 	}
 
-	// 所有入口包一层：单点出错只影响那一次操作，并且把原因显示出来
-	function safe(name, fn) {
-		return function () {
-			try {
-				return fn.apply(null, arguments);
-			} catch (e) {
-				try { ui.status(name + " 出错：" + e); } catch (e2) {}
-				try { $.Msg("[dlchat] " + name + " failed: " + e + "\n"); } catch (e3) {}
-			}
-		};
-	}
-
-	// 自检钩子：给离线测试台（scripts/js_check.js）用，直接驱动界面内部路径。
-	// 为什么需要：设置读取只在拿到桥响应后才发生，离线跑不到那条路 —— 而"少一个
-	// 字段就让整块界面卡死"正是发生在那里（真踩过）：render() 抛异常 -> show() 在
-	// 发请求之前中断 -> 状态行永远停在"读取设置…"。这里只做本地渲染，不联网。
-	//
-	// 第二个钩子喂一份**真实的 compact 响应**（含短键）走一遍解码 + 渲染，
-	// 这样"桥改了字段名、面板没跟上"这类事故不用进游戏就能发现。
+	// 自检钩子：给离线测试台（scripts/js_check.js）用，直接驱动热同步与连接状态路径。
 	function exportSelfTest() {
 		globalThis.DLChatSelfTest = function () {
 			var report = [];
@@ -991,74 +826,63 @@
 				try { fn(); report.push(name + ":ok"); }
 				catch (e) { report.push(name + ":FAIL(" + e + ")"); }
 			}
-			step("render", function () {
-				ui.local = {
-					receive_enabled: true, send_enabled: false,
-					display_mode: "bilingual", outgoing_mode: "bilingual",
-					separator: "pipe", bubble_theme: "noir", bubble_font_size: 14,
-					show_original_on_hover: false,
-					trigger: "double_space", keep_alive: "-1", glossary: true,
-					provider: "deepseek",
-					model: "deepseek-flash"
-				};
-				ui.render();
-			});
 			step("hintsSync", function () {
 				var oldBt = encodeBubbleCode(channel.hints.bubbleTheme, channel.hints.bubbleFontSize);
 				var oldSep = channel.hints.separator;
-				applyHints({ bt: "s5", separator: " · ", trigger: "triple_space" });
+				var oldTrig = channel.hints.trigger;
+				var oldRecv = channel.hints.receiveEnabled;
+				var oldSend = channel.hints.sendEnabled;
+				var oldRecvLang = channel.hints.receiveTargetLang || "zh";
+				var oldSendLang = channel.hints.sendTargetLang || "en";
+				applyHints({
+					bt: "s5", separator: " · ", trigger: "triple_space",
+					receiveEnabled: false, sendEnabled: false, rtl: "en", stl: "ja"
+				});
 				if (channel.hints.bubbleTheme !== "soul" || channel.hints.bubbleFontSize !== 15) {
 					throw new Error("bt hints 没同步");
 				}
 				if (separatorText() !== " · ") throw new Error("separator hints 没同步");
-				applyHints({ bt: oldBt, separator: oldSep, trigger: "double_space" });
+				if (channel.hints.receiveEnabled !== false || channel.hints.sendEnabled !== false) {
+					throw new Error("receive/send hints 没同步");
+				}
+				if (receiveTargetLang() !== "en") throw new Error("receiveTargetLang hints 没同步");
+				if (sendTargetLang() !== "ja") throw new Error("sendTargetLang hints 没同步");
+				applyHints({
+					bt: oldBt, separator: oldSep, trigger: oldTrig,
+					receiveEnabled: oldRecv, sendEnabled: oldSend,
+					receiveTargetLang: oldRecvLang, sendTargetLang: oldSendLang
+				});
 			});
-			step("summary", function () { ui.summary(); });
-			step("status", function () { ui.status("selftest"); });
-			step("hide", function () { ui.hide(); });
+			step("universalLang", function () {
+				if (!hasTranslatableChars("au secours mid") || !hasTranslatableChars("中路没人")
+					|| !hasTranslatableChars("مرحبا") || hasTranslatableChars("12345!!!")) {
+					throw new Error("hasTranslatableChars 判定异常");
+				}
+				if (!alreadyTargetScript("中路没人", "zh") || alreadyTargetScript("中路助けて", "zh")) {
+					throw new Error("alreadyTargetScript(zh) 判定异常");
+				}
+				if (alreadyTargetScript("中路没人", "zh-TW") || alreadyTargetScript("au secours mid", "en")) {
+					throw new Error("zh-TW/en 不应客户端误杀");
+				}
+				if (!alreadyTargetScript("мид пусто", "ru") || !normEq("Mid No!", "mid no")) {
+					throw new Error("ru/normEq 判定异常");
+				}
+			});
+			step("toggleAll", function () {
+				setAllEnabled(false);
+				if (channel.hints.receiveEnabled !== false || channel.hints.sendEnabled !== false) {
+					throw new Error("setAllEnabled(false) 未生效");
+				}
+				setAllEnabled(true);
+				if (channel.hints.receiveEnabled !== true || channel.hints.sendEnabled !== true) {
+					throw new Error("setAllEnabled(true) 未生效");
+				}
+			});
 			return report.join(" | ");
 		};
 
-		globalThis.DLChatSelfTestCompact = function (res) {
-			var out = [];
-			function step(name, fn) {
-				try { var v = fn(); out.push(name + ":" + (v === undefined ? "ok" : v)); }
-				catch (e) { out.push(name + ":FAIL(" + e + ")"); }
-			}
-			step("applyCloud", function () {
-				if (!ui.applyCompact(res)) throw new Error("applyCompact 返回 false");
-				if (ui.local.provider !== "deepseek") {
-					throw new Error("来源没解出来: " + ui.local.provider);
-				}
-				if (ui.local.model !== "deepseek-flash") {
-					throw new Error("模型没解出来: " + ui.local.model);
-				}
-				if (ui.local.display_mode !== "bilingual") throw new Error("显示方式没解出来");
-				if (ui.local.trigger !== "double_space") throw new Error("触发键没解出来");
-				if (ui.keySet !== false) throw new Error("keySet 没解出来");
-				if (!ui.isCloud()) throw new Error("isCloud 判定错");
-				// 分隔符：桥传单字母码，要解成选项名并拼出真正的字符串
-				var want = ui.SEP_NAME[res.sep] || "pipe";
-				if (ui.local.separator !== want) {
-					throw new Error("分隔符没解出来: " + ui.local.separator);
-				}
-				if (!separatorText()) throw new Error("separatorText 返回空");
-				return "status=" + ui.summary() + " sep=" + separatorText();
-			});
-			step("summaryNumbers", function () {
-				var s = ui.summary();
-				if (s.indexOf("请求 7") < 0) throw new Error("统计数字没渲染: " + s);
-				if (s.indexOf("Key") < 0) throw new Error("缺 Key 没提示: " + s);
-				return "ok";
-			});
-			step("truncatedResponse", function () {
-				// 半包（少掉地基字段）必须被识别成"不完整"，而不是渲染出一片 undefined
-				if (ui.applyCompact({ ok: true, recv: true })) {
-					throw new Error("半包响应竟然被接受了");
-				}
-				return "ok";
-			});
-			return out.join(" | ");
+		globalThis.DLChatSelfTestHints = function () {
+			return JSON.stringify(channel.hints);
 		};
 
 		// 传输层探针：给离线测试台看"请求到底发出去了没有"
@@ -1073,8 +897,7 @@
 		globalThis.DLChatSelfTestConnection = function () {
 			var oldUp = bus.bridgeUp, oldFailures = bus.consecutiveFailures;
 			var label = status.el(), oldText = readText(label), oldHideAt = status.hideAt;
-			var panelStatus = ui.el("DLChatSetStatus"), oldPanelText = readText(panelStatus);
-			var dot = ui.el("DLChatDot"), out = [];
+			var dot = findPanelById("DLChatDot"), out = [];
 			function check(name, up, failures, res, phrase, cls) {
 				bus.bridgeUp = up;
 				bus.consecutiveFailures = failures;
@@ -1091,14 +914,15 @@
 					"确认连接", "DLChatDotWarn");
 				check("unavailable", false, 2, { ok: false, error: "timeout" },
 					"当前界面暂未连通", "DLChatDotBad");
-				check("recovered", true, 0, { ok: true },
+				check("noKey", true, 0, { ok: true, keySet: false },
+					"8791/settings", "DLChatDotOk");
+				check("recovered", true, 0, { ok: true, keySet: true },
 					"就绪", "DLChatDotOk");
 			} finally {
 				bus.bridgeUp = oldUp;
 				bus.consecutiveFailures = oldFailures;
 				updateDot();
 				if (label) writeText(label, oldText);
-				if (panelStatus) writeText(panelStatus, oldPanelText);
 				status.hideAt = oldHideAt;
 			}
 			return out.join(" | ");
@@ -1502,45 +1326,11 @@
 		};
 	}
 
-	function exportGlobals() {
-		try {
-			globalThis.DLChatOpenSettings = safe("打开控制卡", function () { ui.show(); });
-			globalThis.DLChatCloseSettings = safe("关闭控制卡", function () { ui.hide(); });
-			globalThis.DLChatToggle = safe("快捷开关", function (key) { ui.toggle(key); });
-			globalThis.DLChatReloadSettings = safe("刷新同步", function () { ui.show(); });
-			// 翻错了/超时了之后的补救：重译聊天区里最近一条外语消息
-			globalThis.DLChatRetranslateLast = safe("重译最近一条", function () {
-				retranslateLast();
-			});
-			globalThis.DLChatShowHistory = safe("最近译文", function () {
-				showHistoryPage();
-			});
-			globalThis.DLChatTestSettings = safe("试翻", function () {
-				ui.testText("测试中…（本地首次要等模型载入；云端要等一次网络往返）");
-				bus.send("settings/test",
-					{ text: "he is low, dive him" }, 90, function (res) {
-						if (res && res.ok) {
-							ui.testText("英→中 " + res.translation + "  (" + res.ms + "ms)"
-								+ "   |   中→英 " + res.back + "  (" + res.backMs + "ms)");
-						} else if (res && res.hint) {
-							ui.testText("测试失败：" + shortError(res.error) + " —— " + res.hint);
-						} else {
-							ui.testText("测试失败：" + shortError(res && res.error));
-						}
-					});
-			});
-		} catch (e) {
-			try { $.Msg("[dlchat] exportGlobals failed: " + e + "\n"); } catch (e2) {}
-		}
-	}
-
-	// 状态灯：绿=能用（正常）、黄=最近有失败但还在凑合、红=不通
-	// 注意不要把"走兜底通道"标成黄：引擎已经删掉了直连 API
-	// （panorama.dll: "ERROR: AsyncWebRequest has been removed."），
-	// 面板通道就是这个版本唯一的通道，把它当成异常会让灯永远是黄的、等于没信息。
-	// 通道类型放到设置面板的状态行里显示，那才是看细节的地方。
+	// 状态灯：绿=能用（正常）、黄=最近有失败或确认中、红=当前界面暂未连通
+	// 注意不要把"走兜底通道"标成黄：引擎已经删掉了直连 API，
+	// 图片/面板通道就是这个版本唯一的通道，把它当成异常会让灯永远是黄的、等于没信息。
 	function updateDot() {
-		var dot = ui.el("DLChatDot");
+		var dot = findPanelById("DLChatDot");
 		if (!dot) return;
 		var up = bus.bridgeUp;
 		var degraded = (up && bus.consecutiveFailures > 0)
@@ -2331,14 +2121,12 @@
 		status.show(shortError(why), 8);
 		log("failed:" + direction + ":" + String(source || "").substring(0, 60),
 			{ error: why });
-		ui.renderFailure();
 	}
 
 	function clearFailure() {
 		if (!lastFailure.text) return;
 		lastFailure = { text: "", at: 0 };
 		lastNote = { text: "", at: 0 };     // 失败已经过去：同一个原因下次要能重新报出来
-		ui.renderFailure();
 	}
 
 	// ---------------------------------------------------------------- 自己发出去的消息
@@ -2496,8 +2284,9 @@
 		if (isOwnMessageByText(info.text)) return "own_text";
 		if (info.text.charAt(0) === "/") return "command";
 		if (info.text.replace(/\s/g, "").length < 2) return "too_short";
-		// 非拉丁字母语言（日/韩/俄/希/泰）也要翻：以前会被判成"非英文"静默丢掉。
-		if (!looksEnglish(info.text) && !looksForeign(info.text)) return "not_translatable";
+		// 对称多语接收：任何含可翻译文字的语种均支持，仅在明确已是目标语种时 0ms 跳过。
+		if (!hasTranslatableChars(info.text)) return "not_translatable";
+		if (alreadyTargetScript(info.text, receiveTargetLang())) return "already_target";
 		if (channel.hints.receiveEnabled === false) return "receive_disabled";
 		return "";
 	}
@@ -2772,9 +2561,6 @@
 	function applyTranslation(rec, chinese) {
 		var host = translationHost(rec);
 		if (!isValid(host)) return;
-		// 留一份到"最近译文"：聊天行大约 10 秒就淡出，之后原文和译文都没了，
-		// 翻错了也没法回看（"重译最近一条"只对还在面板树里的行有效）。
-		historyRemember(rec.original, chinese, rec.surface);
 		// 让宿主容器"向下排"。译文是追加的子元素，容器不纵向排的话它会被排到
 		// 右边、或者叠在原文上。官方样式里气泡的 #MessageContents 和聊天窗的
 		// MessageBody 本来就都是 down，这里只是保证万一不是也排得对。
@@ -3101,21 +2887,33 @@
 	// 但**队列是串行的**，第二次照样占一个槽位（本机 100~200ms，云端 300~600ms），
 	// 排队时就是白等。这里在客户端记一份"翻过的"，命中直接用。
 	var CACHE_MAX = 64;
-	var cacheMap = {};       // text -> 译文
-	var cacheOrder = [];     // 最近使用的 text（末尾最新），满了淘汰最老的
+	var SAME_LANG_SENTINEL = "\u0000SAME";
+	var cacheMap = {};       // target\0text -> 译文或 SAME_LANG_SENTINEL
+	var cacheOrder = [];     // 最近使用的 key（末尾最新），满了淘汰最老的
+
+	function cacheKey(text) {
+		return receiveTargetLang() + "\u0000" + text;
+	}
+
+	function cacheClear() {
+		cacheMap = {};
+		cacheOrder = [];
+	}
 
 	function cacheGet(text) {
-		var hit = cacheMap[text];
+		var key = cacheKey(text);
+		var hit = cacheMap[key];
 		if (typeof hit !== "string") return null;
-		var at = cacheOrder.indexOf(text);
-		if (at !== -1) { cacheOrder.splice(at, 1); cacheOrder.push(text); }
+		var at = cacheOrder.indexOf(key);
+		if (at !== -1) { cacheOrder.splice(at, 1); cacheOrder.push(key); }
 		return hit;
 	}
 
 	function cachePut(text, chinese) {
 		if (!text || !chinese) return;
-		if (typeof cacheMap[text] !== "string") cacheOrder.push(text);
-		cacheMap[text] = chinese;
+		var key = cacheKey(text);
+		if (typeof cacheMap[key] !== "string") cacheOrder.push(key);
+		cacheMap[key] = chinese;
 		while (cacheOrder.length > CACHE_MAX) {
 			var old = cacheOrder.shift();
 			delete cacheMap[old];
@@ -3123,8 +2921,9 @@
 	}
 
 	function cacheForget(text) {
-		delete cacheMap[text];
-		var at = cacheOrder.indexOf(text);
+		var key = cacheKey(text);
+		delete cacheMap[key];
+		var at = cacheOrder.indexOf(key);
 		if (at !== -1) cacheOrder.splice(at, 1);
 	}
 
@@ -3148,7 +2947,13 @@
 			rec.pending = false;
 			hidePendingLabel(rec);         // 命中缓存是 0ms：占位绝不该出现（免得闪一下）
 			rec.fails = 0;
-			applyTranslation(rec, cached);
+			if (cached === SAME_LANG_SENTINEL) {
+				rec.applied = true;
+				rec.chinese = text;
+				rec.skipped = "already_target_language";
+			} else {
+				applyTranslation(rec, cached);
+			}
 			return;
 		}
 		var waiters = pendingByText[text];
@@ -3156,10 +2961,9 @@
 
 		waiters = pendingByText[text] = [rec];
 		rec.queuedNow = true;      // 给离线测试台数"这一轮真的发了几条请求"
-		// 源语言：日/韩/俄/希/泰按字面报给桥（桥会换专用提示词），其余交给桥自动判断。
-		var srcLang = looksForeign(text) || "auto";
+		// 对称多语接收：sourceLanguage="auto"，targetLanguage="incoming" 由桥按当前 receive_target_lang 路由
 		bus.send("translate", {
-			text: text, sourceLanguage: srcLang, targetLanguage: "zh-Hans"
+			text: text, sourceLanguage: "auto", targetLanguage: "incoming"
 		}, REQUEST_TIMEOUT, function (res) {
 			var list = pendingByText[text] || [];
 			delete pendingByText[text];                // 所有权转移给这一批（重排队会另开一批）
@@ -3175,13 +2979,22 @@
 	// 列表的所有权归调用方：回调捕获 list 时就把它从表里摘下来。
 	function settleRowText(text, out, list, res) {
 		if (!list) return;
+		var isSame = !!(res && res.ok && (
+			res.skipped === "already_target_language" || (out && normEq(out, text))
+		));
 		var settled = false;
 		for (var i = 0; i < list.length; i++) {
 			var one = list[i];
 			if (!one.pending) continue;                // 已经被别的路径收掉了，别重复处理
 			one.pending = false;
 			settled = true;
-			if (out) {
+			if (isSame) {
+				hidePendingLabel(one);
+				one.fails = 0;
+				one.applied = true;
+				one.chinese = text;
+				one.skipped = "already_target_language";
+			} else if (out) {
 				one.fails = 0;
 				applyTranslation(one, out);
 			} else if (isValid(one.panel)) {
@@ -3195,12 +3008,16 @@
 			}
 		}
 		if (!settled) return;                         // 迟到的兜底/回包不能制造一次失败
-		if (out) {
+		if (isSame) {
+			cachePut(text, SAME_LANG_SENTINEL);
+			clearFailure();
+			for (var s = 0; s < list.length; s++) markRowDirty(list[s]);
+		} else if (out) {
 			cachePut(text, out);
 			clearFailure();
 			log("in:" + text + " => " + out, { viaCache: !!(res && res.viaCache) });
 			// 桥按通道预算截断过这条译文：在状态行说明一次，让玩家知道
-			// 屏幕上的中文是"到这儿为止"，而不是模型少翻了半句
+			// 屏幕上的译文是"到这儿为止"，而不是模型少翻了半句
 			if (res && res.truncated) {
 				status.show("这条消息太长，译文已截断显示（原文 " + text.length
 					+ " 字符）", 6);
@@ -3208,7 +3025,7 @@
 			// 同一个游戏面板可能已经换了内容，新内容按"新行"再走一遍
 			for (var k = 0; k < list.length; k++) markRowDirty(list[k]);
 		} else {
-			noteFailure("英→中", res, text);
+			noteFailure("接收→" + (TARGET_LANG_SHORT[receiveTargetLang()] || "译"), res, text);
 		}
 	}
 
@@ -3221,90 +3038,6 @@
 		rec.applied = false;
 		rec.chinese = "";
 		rec.original = info.text;
-	}
-
-	// 重译最近一条：翻错了、或者第一次失败时的补救手段（桌面版有 Alt+R，mod 之前没有）
-	function retranslateLast() {
-		for (var i = rows.length - 1; i >= 0; i--) {
-			var rec = rows[i];
-			if (!isValid(rec.panel)) continue;
-			var original = rec.original || "";
-			if (!original || (!looksEnglish(original) && !looksForeign(original))) continue;
-			if (rec.own) continue;                     // 自己发的不重译
-			if (rec.pending) { status.show("这一条正在翻译，稍等", 4); return true; }
-			cacheForget(original);
-			rec.applied = false;
-			rec.chinese = "";
-			rec.retry = 0;
-			translateRowText(rec, original);
-			status.show("重译中：" + original.substring(0, 30), 6);
-			log("retranslate:" + original);
-			return true;
-		}
-		status.show("没有可重译的英文消息", 4);
-		return false;
-	}
-
-	// ---------------------------------------------------------------- 最近译文（历史回看）
-	// 为什么需要：游戏大约 10 秒就把聊天行淡出，翻错了、或者打团时没顾上看，
-	// 之后就再也找不回来了 —— "重译最近一条"只对**还在面板树里**的行有效。
-	// 这里在每次译文贴上去的时候留一份（原文 + 译文 + 时间），可以事后回看。
-	var HISTORY_MAX = 20;
-	var historyList = [];
-
-	function historyRemember(original, chinese, surface) {
-		if (!original || !chinese) return;
-		// 同一句连续出现（刷屏、或同一个面板被复用）只留一条，避免历史被重复项塞满
-		var last = historyList[historyList.length - 1];
-		if (last && last.original === original && last.chinese === chinese) return;
-		// 同一条消息可能被贴两次译文（先失败后重试成功、或"重译最近一条"改了口径）：
-		// 找到最近一条同原文的记录就地改写，别在历史里堆两条互相矛盾的译文。
-		for (var i = historyList.length - 1; i >= 0 && i >= historyList.length - 5; i--) {
-			if (historyList[i].original === original) {
-				historyList[i].chinese = chinese;
-				historyList[i].at = nowSeconds();
-				return;
-			}
-		}
-		historyList.push({
-			original: original, chinese: chinese,
-			surface: surface || "", at: nowSeconds()
-		});
-		while (historyList.length > HISTORY_MAX) historyList.shift();
-	}
-
-	function historyText() {
-		if (!historyList.length) return "";
-		var lines = [];
-		for (var i = historyList.length - 1; i >= 0; i--) {
-			var h = historyList[i];
-			lines.push((i + 1 < historyList.length ? "· " : "▶ ")
-				+ h.original.substring(0, 40) + " → " + h.chinese.substring(0, 40));
-		}
-		return lines.join("\n");
-	}
-
-	// 面板里没有可滚动的多行区域（布局没改），所以按"一屏几条"分页显示在状态区。
-	var historyPage = 0;
-
-	function showHistoryPage() {
-		if (!historyList.length) {
-			status.show("还没有译文记录（翻译过别人的消息后这里就有）", 6);
-			return false;
-		}
-		var perPage = 3;
-		var pages = Math.ceil(historyList.length / perPage);
-		if (historyPage >= pages) historyPage = 0;
-		var start = historyList.length - 1 - historyPage * perPage;
-		var chunk = [];
-		for (var i = start; i > start - perPage && i >= 0; i--) {
-			var h = historyList[i];
-			chunk.push(h.original.substring(0, 24) + " → " + h.chinese.substring(0, 24));
-		}
-		status.show("最近译文（" + (historyPage + 1) + "/" + pages + "）："
-			+ chunk.join("　｜　") + "　（再点一次看更早）", 10);
-		historyPage += 1;
-		return true;
 	}
 
 	// ---------------------------------------------------------------- 扫描
@@ -3444,8 +3177,9 @@
 		return null;
 	}
 
-	// ---------------------------------------------------------------- 输入框：中文 -> 英文
+	// ---------------------------------------------------------------- 输入框：任意语言 -> 配置目标语言
 	var inputBusy = false;
+	var lastSendOutput = "";
 	// 发送路径的失败记忆：{sig, n, until}
 	//   sig   = 正文 + 错误码（换一句话就重新计数）
 	//   n     = 连续失败次数
@@ -3486,28 +3220,27 @@
 		return String(text == null ? "" : text).replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
 	}
 
-	// 聊天框命令（不会发给队友）：
-	//   · /tongyi / /通译 / /设置 / /dlchat / /cfg -> 打开对局控制卡
+	// 聊天框快捷命令（不会发给队友）：
 	//   · /ty off / /tongyi off / /通译 关          -> 一键暂停收发翻译（免唤鼠标）
 	//   · /ty on  / /tongyi on  / /通译 开          -> 一键恢复收发翻译
+	//   · /tongyi / /通译 / /设置 / /dlchat / /cfg -> 提示在浏览器打开设置页
 	function checkSettingsCommand(inp) {
 		var raw = readText(inp).replace(/^\s+|\s+$/g, "");
 		var lower = raw.toLowerCase();
 		if (lower === "/ty off" || lower === "/tongyi off" || raw === "/通译 关") {
 			writeText(inp, "");
-			ui.setAllEnabled(false);
+			setAllEnabled(false);
 			return true;
 		}
 		if (lower === "/ty on" || lower === "/tongyi on" || raw === "/通译 开") {
 			writeText(inp, "");
-			ui.setAllEnabled(true);
+			setAllEnabled(true);
 			return true;
 		}
 		if (lower === "/tongyi" || lower === "/dlchat" || lower === "/cfg"
 			|| raw === "/通译" || raw === "/设置") {
 			writeText(inp, "");
-			ui.show();
-			status.show("已打开通译控制卡（完整配置见 localhost:8791/settings）", 4);
+			status.show("请在浏览器打开 http://localhost:8791/settings 调整设置", 6);
 			return true;
 		}
 		return false;
@@ -3531,16 +3264,36 @@
 		if (text.substring(text.length - trigger.length) !== trigger) return;
 
 		var body = sanitizeBody(text.substring(0, text.length - trigger.length));
-		if (!body || !looksChinese(body)) return;    // 只处理中文，纯英文原样放着
+		if (!body || !hasTranslatableChars(body)) return;    // 过滤空串与纯数字/纯符号
+		if (KEEP_SEND_RE.test(body)) return;                 // gg/wp/ok 等通用缩写不误触发
+		if (lastSendOutput && body === lastSendOutput) {
+			// 刚转写完的内容再次误按触发空格：直接拔掉空格，防止二次套娃翻译
+			clearTriggerSpaces(inp, trigger);
+			return;
+		}
+
+		var targetCode = sendTargetLang();
+		if (alreadyTargetScript(body, targetCode)) {
+			// 字面上已明确是发送目标语种：0ms 拔掉触发空格并提示
+			clearTriggerSpaces(inp, trigger);
+			status.show("已是" + (TARGET_LANG_LABEL[targetCode] || "目标语言") + "，无需翻译", 4);
+			return;
+		}
 
 		inputBusy = true;
 		status.show("翻译中…", 30);
 		var expected = text;                          // 翻译期间用户可能继续打字，回来要对比
 		// lane="fast"：玩家自己触发的，插到队首 —— 不排在屏幕上那堆聊天行后面
+		// sourceLanguage="auto" + targetLanguage="outgoing"：任意语言输入 -> 用户配置的 send_target_lang
 		bus.send("translate", {
-			text: body, sourceLanguage: "zh", targetLanguage: "en"
+			text: body, sourceLanguage: "auto", targetLanguage: "outgoing"
 		}, REQUEST_TIMEOUT, function (res) {
 			inputBusy = false;
+			var resStl = res && (res.stl || res.sendTargetLang);
+			var effCode = (resStl && TARGET_LANG_LABEL[resStl])
+				? resStl : targetCode;
+			var langLabel = TARGET_LANG_LABEL[effCode] || "目标语言";
+			var langShort = TARGET_LANG_SHORT[effCode] || "译";
 			if (!(res && res.ok && res.translation)) {
 				// 失败要**有界**：同一句连续失败到上限就拔掉触发空格并明确告知，
 				// 不能让它每 0.1 秒自己重发一次（那是个死循环，还会饿死接收路径）
@@ -3549,7 +3302,7 @@
 				sendFail.n += 1;
 				sendFail.until = nowSeconds()
 					+ (SEND_BACKOFF[Math.min(sendFail.n, SEND_BACKOFF.length - 1)] || 5);
-				noteFailure("中→英", res, body);
+				noteFailure("发送→" + langShort, res, body);
 				// ⚠️ 必须传 res.error 而不是 res：shortError 里第一句是 String(err)，
 				// 传整个响应对象会显示成 "[object Object]"（实测在游戏里就是这样，
 				// 玩家看到一句"翻译失败（[object Object]）"，等于没有原因）。
@@ -3570,18 +3323,27 @@
 				log("out_stale:" + body + " => " + res.translation);
 				return;
 			}
-			// 发出去的内容按设置决定：只发英文，还是中英都留
+			if (res.skipped === "already_target_language" || normEq(res.translation, body)) {
+				writeText(inp, body);
+				try { if (typeof inp.SetFocus === "function") inp.SetFocus(); } catch (e) {}
+				clearFailure();
+				status.show("已是" + langLabel + "，无需翻译", 4);
+				return;
+			}
+			// 发出去的内容按设置决定：只发译文，还是双语都留
 			var finalText = res.translation;
 			if (channel.hints.outgoingMode === "bilingual") {
 				finalText = body + separatorText() + res.translation;
 			}
-			// 两种形式都记：原文（游戏可能原样显示这句中文）+ 最终文本（也可能照搬）
+			lastSendOutput = finalText;
+			// 两种形式都记：原文（游戏可能原样显示原文）+ 最终文本（也可能照搬）
 			rememberSent(body, finalText);
 			writeText(inp, finalText);
 			try { if (typeof inp.SetFocus === "function") inp.SetFocus(); } catch (e) {}
 			clearFailure();
 			status.show((channel.hints.outgoingMode === "bilingual"
-				? "已转成英文（中英都发），回车发送" : "已转成英文，回车发送"),
+				? ("已转成" + langLabel + "（双语对照），回车发送")
+				: ("已转成" + langLabel + "，回车发送")),
 				STATUS_HOLD_SECONDS);
 			log("out:" + body + " => " + finalText);
 		}, "fast");
@@ -3646,21 +3408,24 @@
 	}
 
 	function showHealthResult(res) {
-			if (res && res.ok) {
+		if (res && res.ok) {
+			if (res.keySet === false) {
+				status.show("通译 缺 API Key（打开 http://localhost:8791/settings 配置）", 8);
+			} else {
 				status.show(channel.mode === "image" ? "通译 就绪" : (channel.mode === "http"
 					? "通译 就绪（直连）" : "通译 就绪（面板）"), 4);
-			} else if (bus.bridgeUp) {
-				// 单次探测失败不能推翻同一界面的成功翻译。
-				status.show("通译 可用 · 状态检测稍后重试", 5);
-			} else if (bus.consecutiveFailures < 2) {
-				status.show("通译 正在确认连接…", 5);
-			} else {
-				// 两个布局各有独立通道；只报告当前界面，不能断言整个桥已停。
-				status.show("通译 当前界面暂未连通，正在重试", 8);
-				ui.status("当前界面连接诊断：" + shortError(res && res.error)
-					+ (channel.panelDead ? " · 面板失效" : "")
-					+ " [" + diag() + "]");
 			}
+		} else if (bus.bridgeUp) {
+			// 单次探测失败不能推翻同一界面的成功翻译。
+			status.show("通译 可用 · 状态检测稍后重试", 5);
+		} else if (bus.consecutiveFailures < 2) {
+			status.show("通译 正在确认连接…", 5);
+		} else {
+			// 两个布局各有独立通道；只报告当前界面，不能断言整个桥已停。
+			status.show("通译 当前界面暂未连通，正在重试", 8);
+			log("health_unavailable:" + shortError(res && res.error)
+				+ (channel.panelDead ? " panelDead" : "") + " [" + diag() + "]");
+		}
 	}
 
 	function healthTick() {
@@ -3693,8 +3458,6 @@
 
 		// 主通道：HTML 面板事件。必须在任何导航之前注册，否则第一批事件会漏掉。
 		if (channel.mode === "panel") registerPanelEvents();
-		// 布局里的 onactivate 只能调到全局名字，这里把设置面板的入口挂上去
-		exportGlobals();
 		noHotkey();
 		exportSelfTest();
 		updateDot();
@@ -3775,7 +3538,17 @@
 		}
 		try { $.Schedule(2.0, startRequests); } catch (e) { startRequests(); }
 		every(HEALTH_INTERVAL, function () {
-			if (bus.bridgeUp) return;      // 已确认在线就别占通道
+			if (bus.bridgeUp) {
+				// 已在线时只在通道完全空闲时发一次静默心跳，自动把浏览器设置页的改动同步进游戏
+				// （包含样式、分隔符、触发键以及收发开关重新开启），不刷屏也不抢翻译通道。
+				if (bus.inflight || bus.queue.length) return;
+				bus.send("health", null, REQUEST_TIMEOUT, function (res) {
+					if (!quiet && res && res.ok && res.keySet === false) {
+						status.show("通译 缺 API Key（打开 http://localhost:8791/settings 配置）", 8);
+					}
+				}, "bg");
+				return;
+			}
 			// 面板通道已经判定失效时，允许重新探测一次直连 API：
 			// 启动早期探测有可能因为引擎还没就绪而失败，不能一次判死。
 			if (channel.mode === "panel" && channel.panelDead) {

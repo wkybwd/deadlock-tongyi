@@ -8,7 +8,7 @@
 #
 # 玩家真正会改的东西在哪：
 #   · API Key / 服务商 / 模型 / 气泡样式 / 全量参数 → 浏览器配置工作台 http://localhost:8791/settings
-#   · 游戏内快捷开关 / 重译 / 最近译文            → 按 Tab 鼠标点击聊天框右侧「通译」按钮
+#   · 对局内免鼠标静音 / 恢复                      → 聊天框输入 /ty off 或 /ty on（游戏内无弹窗）
 #     注意：网页里保存的值存进 %APPDATA%\deadlock-tongyi\settings.json，
 #     它**优先级高于本文件的 translate 段**（所以本文件改了 timeout 之类可能没反应，
 #     见 dlchat/settings.py 的 load_settings）。
@@ -23,7 +23,7 @@ translate:
   # 占位符而环境变量又没设时，它会**盖掉**你在游戏里填的密钥 —— 二选一，别同时用。
   api_key: ""
   model: "deepseek-flash"      # 官方现役 ID：deepseek-flash（便宜，默认）/ deepseek-v4-pro（更强更贵）
-  # 本机 Ollama 的写法（切换来源也可以在游戏内 /tongyi 面板里做，不必改这里）：
+  # 本机 Ollama 的写法（切换来源也可以直接在浏览器 http://localhost:8791/settings 里做，不必改这里）：
   #   base_url: "http://localhost:11434/v1"
   #   api_key: "none"
   #   model: "hf.co/tencent/Hy-MT2-7B-GGUF:Q4_K_M"
@@ -37,7 +37,7 @@ translate:
   timeout_s: 12.0
   max_retries: 2
   # ⚠️ 这一行现在**不生效**：上下文轮数改由用户设置里的 context_rounds 管
-  # （游戏内 /tongyi 面板可调，默认 1 轮），存在 %APPDATA%\deadlock-tongyi\settings.json。
+  # （浏览器 http://localhost:8791/settings 可调，默认 1 轮），存在 %APPDATA%\deadlock-tongyi\settings.json。
   # 之所以不在这里读：以前这里写 0，而 settings.json 里也写死 0，改这行没有任何效果。
   context_window: 0
   glossary: true

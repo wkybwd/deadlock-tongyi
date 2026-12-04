@@ -6,9 +6,10 @@
 	官方结构更新时，重新反解并同步 tests/fixtures 中的基线，构建前校验模板兼容性。
 
 	职责分离：
-	  · 全部配置项（引擎/模型/Key/语言/分隔符/上下文/气泡样式）统一收口至浏览器工作台
-	    http://localhost:8791/settings，保存后经心跳自动同步进游戏；
-	  · 游戏内仅保留极简「对局应急卡」（收发总开关、重译最近、最近译文、诊断与网页指引）。
+	  · 全部配置项（引擎/模型/Key/语言/分隔符/上下文/气泡样式/试翻）统一在浏览器工作台
+	    http://localhost:8791/settings 完成，保存后自动热同步进游戏；
+	  · 游戏内零弹窗、无额外按钮，仅保留 8px 状态灯、自动淡出的单行状态提示，
+	    以及聊天框免鼠标快捷命令 /ty off、/ty on。
 -->
 <root>
 	<styles>
@@ -16,7 +17,6 @@
 		<include src="s2r://panorama/styles/chat.vcss_c" />
 		<!-- [通译] -->
 		<include src="s2r://panorama/styles/dlchat.vcss_c" />
-		<include src="s2r://panorama/styles/dlchat-ui.vcss_c" />
 	</styles>
 	<!-- [通译] -->
 	<scripts>
@@ -76,77 +76,10 @@
 		<Panel id="ChatControls">
 			<Label id="ChatTargetLabel" text="#citadel_chat_placeholder" />
 			<TextEntry id="ChatInput" oninputsubmit="CitadelChatInputSubmitted();" onblur="CitadelChatInputBlur();" placeholder="" maxchars="1024" />
-			<!-- [通译] 状态灯 + 快捷应急入口：就放在输入框同一行，不占额外空间 -->
+			<!-- [通译] 仅保留 8px 状态灯：绿=就绪 / 黄=重连或暂异 / 红=未连通 -->
 			<Panel id="DLChatDot" class="DLChatDot" hittest="false" />
-			<Button id="DLChatGear" class="DLChatGear" onactivate="DLChatOpenSettings();">
-				<Label text="通译" />
-			</Button>
 		</Panel>
 		<!-- [通译] 与本地桥通信的隐藏面板 -->
 		<HTML id="DLChatBridge" class="DLChatBridge" />
-
-		<!-- [通译] 极简对局应急卡（368x316，Deadlock Occult Noir）。
-		     完整配置全部在浏览器 http://localhost:8791/settings，游戏内只留高频应急动作。 -->
-		<Panel id="DLChatSettings" class="DLChatSettings" hittest="true">
-			<Panel class="DLChatSetHeader">
-				<Panel class="DLChatSetBrand">
-					<Label class="DLChatSetEyebrow" text="TONGYI / DEADLOCK" />
-					<Label class="DLChatSetTitle" text="通译 · 对局控制" />
-				</Panel>
-				<Button id="DLChatSetClose" class="DLChatSetClose" onactivate="DLChatCloseSettings();">
-					<Label text="关闭" />
-				</Button>
-			</Panel>
-
-			<Panel class="DLChatSetBody">
-				<Panel class="DLChatSetSection DLChatSetSectionPrimary">
-					<Panel class="DLChatSetSectionHead">
-						<Label class="DLChatSetSectionTitle" text="快捷开关" />
-						<Label class="DLChatSetSectionHint" text="点击即刻生效 · 亦可用 /ty on|off" />
-					</Panel>
-					<Panel id="DLChatSetRow1" class="DLChatSetRow" onmouseactivate="DLChatToggle('receive_enabled');">
-						<Label class="DLChatSetKey" text="收到的消息 · 外语 → 简中" />
-						<Button id="DLChatSet_receive" class="DLChatSetVal" onactivate="DLChatToggle('receive_enabled');">
-							<Label id="DLChatSet_receive_l" text="开" />
-						</Button>
-					</Panel>
-					<Panel id="DLChatSetRow2" class="DLChatSetRow DLChatSetRowLast" onmouseactivate="DLChatToggle('send_enabled');">
-						<Label class="DLChatSetKey" text="我的输入 · 中文 → 英文" />
-						<Button id="DLChatSet_send" class="DLChatSetVal" onactivate="DLChatToggle('send_enabled');">
-							<Label id="DLChatSet_send_l" text="开" />
-						</Button>
-					</Panel>
-				</Panel>
-
-				<Panel class="DLChatSetSection DLChatSetDiagnostics">
-					<Panel class="DLChatSetSectionHead">
-						<Label class="DLChatSetSectionTitle" text="状态与记录" />
-						<Label class="DLChatSetSectionHint" text="自动同步网页配置" />
-					</Panel>
-					<Label id="DLChatSetStatus" class="DLChatSetStatus" text="读取状态…" />
-					<Label id="DLChatSetTest" class="DLChatSetTest" text="" />
-					<Panel id="DLChatSetFailRow" class="DLChatSetRow DLChatSetFailRow DLChatRowHidden">
-						<Label class="DLChatSetKey" text="最近错误" />
-						<Label id="DLChatSetFail" class="DLChatSetFailText" text="" />
-					</Panel>
-					<Label id="DLChatSetWebHint" class="DLChatSetWebHint" text="完整配置与样式预览：http://localhost:8791/settings" />
-				</Panel>
-			</Panel>
-
-			<Panel class="DLChatSetFooter">
-				<Button id="DLChatSetTestBtn" class="DLChatBtn" onactivate="DLChatTestSettings();">
-					<Label text="试翻" />
-				</Button>
-				<Button id="DLChatSetRetranslate" class="DLChatBtn" onactivate="DLChatRetranslateLast();">
-					<Label text="重译最近" />
-				</Button>
-				<Button id="DLChatSetHistory" class="DLChatBtn" onactivate="DLChatShowHistory();">
-					<Label text="最近译文" />
-				</Button>
-				<Button id="DLChatSetReload" class="DLChatBtn" onactivate="DLChatReloadSettings();">
-					<Label text="刷新" />
-				</Button>
-			</Panel>
-		</Panel>
 	</CitadelChat>
 </root>

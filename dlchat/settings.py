@@ -154,10 +154,25 @@ BUBBLE_THEME_LABELS = {
 }
 BUBBLE_FONT_SIZE_CHOICES = (13, 14, 15, 16)
 
+# 接收 / 发送翻译统一支持的 7 种目标语言（对称架构：任意源语言 -> 配置的目标语言）
+TARGET_LANG_CHOICES = ("zh", "zh-TW", "en", "ja", "ko", "ru", "th")
+TARGET_LANG_LABELS = {
+    "zh": "简体中文",
+    "zh-TW": "繁體中文",
+    "en": "英文 (English)",
+    "ja": "日语 (日本語)",
+    "ko": "韩语 (한국어)",
+    "ru": "俄语 (Русский)",
+    "th": "泰语 (ไทย)",
+}
+# 兼容旧引用
+SEND_TARGET_CHOICES = TARGET_LANG_CHOICES
+SEND_TARGET_LABELS = TARGET_LANG_LABELS
+
 
 def separator_text(choice: str) -> str:
     """把选项名变成真正要拼进输入框的那串字符。"""
-    return SEPARATOR_TEXT.get(choice, SEPARATOR_TEXT["pipe"])
+    return SEPARATOR_TEXT.get(choice, SEPARATOR_TEXT["full"])
 
 # 这些字段一变就必须重建 translator（其余字段只影响渲染/开关）
 MODEL_FIELDS = ("provider", "model", "base_url", "api_key", "temperature",
@@ -238,23 +253,27 @@ class AppSettings(BaseModel):
     defaults_version: int = CURRENT_DEFAULTS_VERSION
 
     # ---- 开关 ----
-    receive_enabled: bool = True      # 英->中：把别人发的英文显示成中文
-    send_enabled: bool = True         # 中->英：打中文 + 触发键 -> 英文
+    receive_enabled: bool = True      # 接收翻译：任意语言 -> receive_target_lang
+    send_enabled: bool = True         # 发送翻译：任意语言 + 触发键 -> send_target_lang
 
     # ---- 显示 ----
     # 默认双语：译文 + 小字原文都留着，看得懂也不丢原文
     display_mode: Literal["replace", "bilingual"] = "bilingual"
     show_original_on_hover: bool = True
+    # 接收翻译的目标语言（默认简体中文；也可切繁中 / 英文 / 日 / 韩 / 俄 / 泰）
+    receive_target_lang: Literal["zh", "zh-TW", "en", "ja", "ko", "ru", "th"] = "zh"
     # 头顶气泡译文风格与字号（通过 _ui_hints 实时下发，无需重新打包 VPK）
     bubble_theme: Literal["noir", "soul", "parchment"] = "noir"
     bubble_font_size: int = Field(default=14, ge=13, le=16)
 
-    # ---- 发出去的消息（中->英之后写回输入框的内容）----
-    #   english_only : 只留英文
-    #   bilingual    : 中文原文 + 英文译文都留着，发出去两边都能看
+    # ---- 发出去的消息（任意语言 -> 目标语言之后写回输入框的内容）----
+    #   english_only : 只留译文
+    #   bilingual    : 原文 + 译文都留着，发出去两边都能看
     outgoing_mode: Literal["english_only", "bilingual"] = "bilingual"
-    # 双语模式下中英之间的分隔符（见 SEPARATOR_TEXT）
-    separator: Literal["pipe", "full", "dot", "arrow", "space"] = "pipe"
+    # 发送翻译的目标语言（默认英文；支持全部 7 种对称目标语言）
+    send_target_lang: Literal["zh", "zh-TW", "en", "ja", "ko", "ru", "th"] = "en"
+    # 双语模式下中英之间的分隔符（见 SEPARATOR_TEXT，默认全角竖线且两端带空格，兼容旧值 pipe）
+    separator: Literal["pipe", "full", "dot", "arrow", "space"] = "full"
 
     # ---- 输入触发 ----
     # 默认两下空格（比三下顺手；面板里可改回三下）
@@ -445,6 +464,12 @@ def effective_view(settings: AppSettings, stats: dict[str, Any],
                                                        settings.bubble_theme)
     view["separatorLabel"] = SEPARATOR_LABELS.get(settings.separator,
                                                   settings.separator)
+    view["receiveTargetLabel"] = TARGET_LANG_LABELS.get(settings.receive_target_lang,
+                                                        settings.receive_target_lang)
+    view["sendTargetLabel"] = TARGET_LANG_LABELS.get(settings.send_target_lang,
+                                                     settings.send_target_lang)
+    view["targetLanguages"] = dict(TARGET_LANG_LABELS)
+    view["sendTargets"] = dict(TARGET_LANG_LABELS)
     view["presets"] = OPENAI_COMPAT_PRESETS
     view["providers"] = {k: {"label": v["label"], "base_url": v["base_url"],
                              "models": list(v["models"]), "key_env": v["key_env"]}

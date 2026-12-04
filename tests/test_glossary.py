@@ -23,6 +23,7 @@ class GlossaryTest(unittest.TestCase):
 
     def test_exact_phrase_wheel(self):
         self.assertEqual(self.g.exact_phrase("Missing Blue"), "蓝路敌人消失")
+        self.assertEqual(self.g.exact_phrase("Missing Broadway"), "百老汇敌人失踪")
 
     def test_exact_phrase_is_punctuation_insensitive(self):
         self.assertEqual(self.g.exact_phrase("missing blue!"), "蓝路敌人消失")

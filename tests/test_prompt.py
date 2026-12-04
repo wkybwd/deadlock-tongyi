@@ -58,6 +58,40 @@ class PromptTest(unittest.TestCase):
         self.assertIn("Deadlock", text)
         self.assertIn("TERMS", text)
 
+    def test_zh_to_multi_target_prompts(self):
+        """发送翻译扩展到日/韩/俄/泰：各目标语言必须命中独立 system 提示与少样本。"""
+        expectations = {
+            "zh->ja": ("日本語", "ミッドいない"),
+            "zh->ko": ("한국어", "미드 비었음"),
+            "zh->ru": ("русский", "мид пусто"),
+            "zh->th": ("ภาษาไทย", "กลางไม่มีคน"),
+        }
+        for direction, (sys_token, shot_token) in expectations.items():
+            msgs = build_messages("中路没人", direction, [], KEEP)
+            self.assertIn(sys_token, msgs[0]["content"], direction)
+            assistants = [m["content"] for m in msgs if m["role"] == "assistant"]
+            self.assertTrue(any(shot_token in a for a in assistants),
+                            f"{direction} 少样本缺少 {shot_token}")
+
+    def test_universal_any_to_all_seven_targets(self):
+        """任意源语种 -> 全部 7 种目标语言均命中静态专属提示与少样本。"""
+        cases = {
+            ("in->zh-TW", "en"): ("繁體中文", "中路沒人"),
+            ("out->zh-TW", "zh"): ("繁體中文", "中路沒人"),
+            ("in->en", "ru"): ("ANY language", "mid is open"),
+            ("out->en", "ja"): ("ANY language", "mid is open"),
+            ("in->ja", "en"): ("あらゆる言語", "ミッドいない"),
+            ("in->ko", "en"): ("모든 언어", "미드 비었음"),
+            ("in->ru", "en"): ("любом языке", "мид пусто"),
+            ("in->th", "en"): ("ภาษาใดก็ได้", "กลางไม่มีคน"),
+        }
+        for (direction, src), (sys_token, shot_token) in cases.items():
+            msgs = build_messages("mid no", direction, [], KEEP, source_lang=src)
+            self.assertIn(sys_token, msgs[0]["content"], (direction, src))
+            assistants = [m["content"] for m in msgs if m["role"] == "assistant"]
+            self.assertTrue(any(shot_token in a for a in assistants),
+                            f"{direction}({src}) 少样本缺少 {shot_token}")
+
 
 if __name__ == "__main__":
     unittest.main()
