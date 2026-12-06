@@ -17,9 +17,10 @@ import urllib.request
 from unittest.mock import patch
 import zlib
 
-from dlchat.bridge.image_ipc import (HEADER_SIZE, IPCError, ImageIPC, MAX_PACKED,
-                                    MAX_PARTS, MAX_RAW, compress_lzss,
-                                    encode_result, png_bytes)
+from dlchat.bridge.image_ipc import (HEADER_SIZE, IPCError, ImageIPC, MAX_FRAME,
+                                    MAX_PACKED, MAX_PARTS, MAX_RAW, Q16_STEP,
+                                    compress_lzss, encode_result, png_bytes,
+                                    q16_png_dims)
 from dlchat.bridge.server import BridgeServer, _Handler
 
 
@@ -630,6 +631,48 @@ class ImageHTTPTest(unittest.TestCase):
             result = decode_frame(self.read_wire("http-exception"))["result"]
         self.assertEqual(result, {"ok": False, "error": "internal_error"})
         self.assertNotIn("exception-with-secret-content", "\n".join(logs.output))
+
+    def test_q16_resolution_independent_roundtrip_and_validation(self):
+        status, _, body = self.request("/ipc/probe.png?fmt=q16")
+        self.assertEqual((status, png_size(body)), (200, (160, 240)))
+
+        # Verify all 256 byte values round-trip cleanly through q16_png_dims
+        for b in range(256):
+            w, h = q16_png_dims(b)
+            self.assertEqual(w % Q16_STEP, 0)
+            self.assertEqual(h % Q16_STEP, 0)
+            decoded = ((w // Q16_STEP - 1) << 4) | (h // Q16_STEP - 1)
+            self.assertEqual(decoded, b)
+
+        q = urllib.parse.urlencode({"id": "q16-job", "op": "translate", "d": json.dumps({"text": "2K/4K 全分辨率"}), "fmt": "q16"})
+        status, _, body = self.request("/ipc/start.png?" + q)
+        self.assertEqual((status, png_size(body)), (200, (16, 16)))
+
+        wire = bytearray()
+        deadline = time.monotonic() + 3
+        total = HEADER_SIZE
+        idx = 0
+        while len(wire) < total:
+            status, _, body = self.request(f"/ipc/read.png?id=q16-job&part={idx}&fmt=q16&nonce=q-{idx}")
+            if status == 425:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+                continue
+            self.assertEqual(status, 200)
+            w, h = png_size(body)
+            wire.append(((w // Q16_STEP - 1) << 4) | (h // Q16_STEP - 1))
+            if len(wire) == HEADER_SIZE:
+                total += int.from_bytes(wire[4:6], "little")
+            idx += 1
+        decoded = decode_frame(bytes(wire))
+        self.assertEqual(decoded["result"]["translation"], "你好，世界🌍")
+        self.assertEqual(decoded["result"]["echo"], "2K/4K 全分辨率")
+
+        # Invalid fmt and out-of-range part rejected cleanly
+        status, _, body = self.request("/ipc/probe.png?fmt=bogus")
+        self.assertEqual((status, json.loads(body)["error"]), (400, "ipc_bad_query"))
+        status, _, body = self.request(f"/ipc/read.png?id=q16-job&part={MAX_FRAME}&fmt=q16")
+        self.assertEqual((status, json.loads(body)["error"]), (400, "ipc_bad_part"))
 
 
 if __name__ == "__main__":

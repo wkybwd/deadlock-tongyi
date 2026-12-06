@@ -87,15 +87,17 @@ curl -X POST http://127.0.0.1:8791/api/v1/translate -H "Content-Type: applicatio
   **发送前翻译**设成想要的方式（仅译文 / 双语）——服务商选项随便选，我们的桥不理会 provider
 * 桥的状态：mod 面板会显示是否连上（它读 `/api/v1/health`）
 
-## 当前图片协议（TYI1）
+## 当前图片协议（TYI1 / `q16` 全分辨率自校准）
 
-2026-10 的游戏将 HTTP `SetURL` 改为 `about:blank`，本机自签 HTTPS 页面则返回证书错误。当前 mod 通过 `Image.SetImage` 发本机请求，PNG 的宽高分别为两个字节加一。`ImageLoaded` 后还需等待布局；先用 `17×29` 校验图选择尺寸属性，再回读稳定尺寸。最多复用 16 个图片槽。
+2026-10 的游戏将 HTTP `SetURL` 改为 `about:blank`，本机自签 HTTPS 页面则返回证书错误。当前 mod 通过 `Image.SetImage` 发本机请求；`v0.4.1` 升级为 **`fmt=q16` 大步长像素桶协议**（每张 PNG 宽 `((byte>>4)+1)*16`、高 `((byte&15)+1)*16`，共 16×16 档），解决 2K/4K/720p 等非 1080p 分辨率下 Panorama 缩放导致 `1px` 编码校准失败的问题。
+
+校准时请求 `160×240`（`10×15` 格）标准图实测 `unitX / unitY`，并发复用 32 个图片槽，并在 `localhost` 不通时自动回退 `127.0.0.1`（同时保留无 `fmt` 参数的旧版 `17×29` 兼容路由）。
 
 | 端点 | 方法 | 说明 |
 |---|---|---|
-| `/ipc/probe.png` | GET | 固定 `17×29` 校验图 |
-| `/ipc/start.png?id=…&op=…&d=…` | GET | 幂等启动原 API 操作，立即回 `1×1` 确认图 |
-| `/ipc/read.png?id=…&part=…&nonce=…` | GET | 读取缓存帧中第 `part` 对字节；`nonce` 隔离图片缓存 |
+| `/ipc/probe.png?fmt=q16` | GET | 固定 `160×240`（`10×15` 格）自校准图；无 `fmt` 时兼容返回 `17×29` |
+| `/ipc/start.png?id=…&op=…&d=…&fmt=q16` | GET | 幂等启动原 API 操作，立即回 `16×16`（`1×1` 格）确认图 |
+| `/ipc/read.png?id=…&part=…&fmt=q16&nonce=…` | GET | 读取缓存帧中第 `part` 字节（16px 像素桶编码）；`nonce` 隔离图片缓存 |
 
 帧头是 `TYI1`、压缩长度（u16 LE）、原始长度（u16 LE）、原始数据 CRC32（u32 LE），共 12 字节。原始数据为 UTF-8 JSON `{id, result}`，上限 8192 字节；解码后严格校验请求 ID，不接受截断回包。压缩 token `<128` 表示后续 `token+1` 个字面字节；token `>=128` 表示 `(token&127)+3` 个回引用字节，随后两字节是 LE 距离。允许重叠回引用。奇数帧的最后半对补零，按长度裁掉。
 

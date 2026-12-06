@@ -1341,8 +1341,12 @@
 	}
 
 	function diag() {
-		if (channel.mode === "image") return "P:image V:" + (imageChannel.ready ? 1 : 0)
-			+ " N:" + imageChannel.nonce + " F:" + bus.consecutiveFailures;
+		if (channel.mode === "image") return "P:image M:" + imageChannel.mode + " V:" + (imageChannel.ready ? 1 : 0)
+			+ " U:" + Math.round(imageChannel.unitX * 10) / 10 + "x" + Math.round(imageChannel.unitY * 10) / 10
+			+ (imageChannel.lastProbe ? (" S:" + imageChannel.lastProbe) : "")
+			+ " H:" + imageChannel.baseIndex
+			+ " N:" + imageChannel.nonce + " F:" + bus.consecutiveFailures
+			+ (imageChannel.lastError ? (" E:" + imageChannel.lastError) : "");
 		var p = channel.mode === "http"
 			? ("ok-" + (channel.httpStyle || "?"))
 			: (channel.probeError || "?").replace(/^threw:/, "threw");
@@ -1476,11 +1480,35 @@
 		return typeof $.CreatePanel === "function" && typeof $.RegisterEventHandler === "function";
 	}
 
-	// PNG 尺寸通道：图片加载与布局是两个阶段，不能在 ImageLoaded 里直接读旧尺寸。
+	// PNG 尺寸通道：采用 16px 大步长（4bit × 4bit = 1 字节/图）+ 160×240 实测自校准，
+	// 免疫任意分辨率（480p ~ 8K、带鱼屏、任意窗口缩放）与取整误差，并自动兼容 localhost / 127.0.0.1。
 	var imageChannel = {
-		host: null, slots: [], ready: false, fields: null, nonce: 0, layoutGrace: 0.15,
+		host: null, slots: [], ready: false, fields: null, mode: "q16",
+		unitX: 16, unitY: 16, calibratedSig: "", baseIndex: 0, lastProbe: "", lastError: "",
+		nonce: 0, layoutGrace: 0.15,
 		session: "i" + String(Date.now()) + "-" + Math.floor(Math.random() * 1000000000),
 		crcTable: null,
+
+		baseUrl: function () {
+			var host = this.baseIndex === 1 ? "127.0.0.1" : BRIDGE_HOST;
+			return "http://" + host + ":" + BRIDGE_PORT;
+		},
+
+		scaleSig: function () {
+			var p = this.slots.length ? this.slots[0].panel : this.host;
+			if (!isValid(p)) p = this.host;
+			if (!isValid(p)) return "";
+			var sx = typeof p.actualuiscale_x === "function" ? Number(p.actualuiscale_x()) : Number(p.actualuiscale_x || 0);
+			var sy = typeof p.actualuiscale_y === "function" ? Number(p.actualuiscale_y()) : Number(p.actualuiscale_y || 0);
+			var hp = this.host;
+			var hw = isValid(hp) ? Number(hp.actuallayoutwidth || 0) : 0;
+			var hh = isValid(hp) ? Number(hp.actuallayoutheight || 0) : 0;
+			if (!isFinite(sx)) sx = 0;
+			if (!isFinite(sy)) sy = 0;
+			if (!isFinite(hw)) hw = 0;
+			if (!isFinite(hh)) hh = 0;
+			return Math.round(sx * 1000) + ":" + Math.round(sy * 1000) + ":" + Math.round(hw) + ":" + Math.round(hh);
+		},
 
 		ensureHost: function () {
 			if (isValid(this.host)) return;
@@ -1505,9 +1533,9 @@
 			host.style.opacity = "0.01"; host.style.position = "0px 0px 0px";
 			host.style.flowChildren = "none"; host.style.ignoreParentFlow = "true";
 			host.hittest = false; host.hittestchildren = false;
-			this.host = host; this.slots = []; this.ready = false;
+			this.host = host; this.slots = []; this.ready = false; this.calibratedSig = "";
 			var self = this;
-			for (var i = 0; i < 16; i++) {
+			for (var i = 0; i < 32; i++) {
 				(function (index) {
 					var image = host.FindChildTraverse(hostId + "_" + index);
 					if (!isValid(image)) image = $.CreatePanel("Image", host, hostId + "_" + index);
@@ -1533,11 +1561,11 @@
 			return isValid(this.host) && this.host.GetAttributeString("tongyi-image-owner", "") === this.session;
 		},
 
-		finishSlot: function (slot, error, pair) {
+		finishSlot: function (slot, error, value) {
 			var req = slot.request;
 			if (!req) return;
 			slot.request = null;
-			req.done(error, pair);
+			req.done(error, value);
 		},
 
 		load: function (slot, url, deadline, fields, expected, done) {
@@ -1555,7 +1583,50 @@
 					];
 					for (var f = 0; f < candidates.length; f++) {
 						var w = Number(slot.panel[candidates[f][0]]), h = Number(slot.panel[candidates[f][1]]);
-						if (!isFinite(w) || !isFinite(h) || w < 1 || h < 1 || w > 256 || h > 256 ||
+						if (!isFinite(w) || !isFinite(h) || w < 1 || h < 1) continue;
+						if (expected === "probe") {
+							var ux = w / 10, uy = h / 15, ratio = ux / uy;
+							if (ux >= 4 && ux <= 128 && uy >= 4 && uy <= 128 && ratio >= 0.5 && ratio <= 2.0) {
+								var qKey = "q16:" + candidates[f].join(":") + ":" + Math.round(w * 10) + ":" + Math.round(h * 10);
+								if (req.stable === qKey) {
+									self.fields = candidates[f]; self.mode = "q16";
+									self.unitX = ux; self.unitY = uy;
+									self.calibratedSig = self.scaleSig();
+									self.lastProbe = Math.round(w) + "x" + Math.round(h);
+									self.finishSlot(slot, null, null); return;
+								}
+								req.stable = qKey;
+								break;
+							}
+							// 兼容旧版未更新桥在 1080p 下回传 17x29 探针
+							if (Math.abs(w - 17) <= 0.01 && Math.abs(h - 29) <= 0.01) {
+								var lKey = "legacy:" + candidates[f].join(":") + ":17:29";
+								if (req.stable === lKey) {
+									self.fields = candidates[f]; self.mode = "legacy";
+									self.unitX = 1; self.unitY = 1;
+									self.calibratedSig = self.scaleSig();
+									self.lastProbe = "17x29";
+									self.finishSlot(slot, null, null); return;
+								}
+								req.stable = lKey;
+								break;
+							}
+							continue;
+						}
+						if (self.mode === "q16") {
+							var gx = Math.round(w / self.unitX), gy = Math.round(h / self.unitY);
+							if (gx < 1 || gx > 16 || gy < 1 || gy > 16) continue;
+							if (Math.abs(w - gx * self.unitX) > self.unitX * 0.42 ||
+								Math.abs(h - gy * self.unitY) > self.unitY * 0.42) continue;
+							if (expected && (gx !== expected[0] || gy !== expected[1])) continue;
+							var gKey = candidates[f].join(":") + ":" + gx + ":" + gy;
+							if (req.stable === gKey) {
+								self.finishSlot(slot, null, ((gx - 1) << 4) | (gy - 1)); return;
+							}
+							req.stable = gKey;
+							break;
+						}
+						if (w > 256 || h > 256 ||
 							Math.abs(w - Math.round(w)) > 0.01 || Math.abs(h - Math.round(h)) > 0.01) continue;
 						w = Math.round(w); h = Math.round(h);
 						if (expected && (w !== expected[0] || h !== expected[1])) continue;
@@ -1619,23 +1690,48 @@
 				for (var i = 0; i < self.slots.length; i++) self.slots[i].request = null;
 				done(result);
 			}
-			function fail(error) { finish({ ok: false, error: String(error) }); }
+			function fail(error) {
+				var err = String(error);
+				if (err === "image_timeout") self.ready = false;
+				self.lastError = err;
+				finish({ ok: false, error: err });
+			}
 			try { this.ensureHost(); } catch (e) { fail("image_unavailable"); return; }
 			$.Schedule(job.timeout || REQUEST_TIMEOUT, function () { fail("image_timeout"); });
 			function calibrate(after) {
-				if (self.ready) { after(); return; }
-				self.load(self.slots[0], BRIDGE_BASE + "/ipc/probe.png", deadline, null, [17, 29], function (error) {
-					if (finished) return;
-					if (error) { fail(error); return; }
-					self.ready = true; after();
-				});
+				var sigNow = self.scaleSig();
+				if (self.ready && sigNow === self.calibratedSig) { after(); return; }
+				self.ready = false;
+				var triedAlt = false;
+				function attemptProbe() {
+					var remaining = deadline - nowSeconds();
+					var probeDeadline = (!triedAlt && remaining > 5)
+						? (nowSeconds() + Math.min(4.5, remaining * 0.5))
+						: deadline;
+					self.load(self.slots[0], self.baseUrl() + "/ipc/probe.png?fmt=q16", probeDeadline, null, "probe", function (error) {
+						if (finished) return;
+						if (error) {
+							if (!triedAlt && nowSeconds() + 1 < deadline) {
+								triedAlt = true;
+								self.baseIndex = self.baseIndex === 0 ? 1 : 0;
+								attemptProbe();
+								return;
+							}
+							fail(error); return;
+						}
+						self.lastError = "";
+						self.ready = true; after();
+					});
+				}
+				attemptProbe();
 			}
-			function readPairs(first, count, after, onError) {
-				var pairs = [], next = 0, completed = 0, frameToken = frameGeneration;
+			function readParts(first, count, after, onError) {
+				var items = [], next = 0, completed = 0, frameToken = frameGeneration;
+				var fmtQuery = self.mode === "q16" ? "&fmt=q16" : "";
 				function one(slot, partIndex, failures) {
 					if (finished || frameToken !== frameGeneration) return;
-					var url = BRIDGE_BASE + "/ipc/read.png?id=" + enc(job.id) + "&part=" + (first + partIndex);
-					self.load(slot, url, deadline, self.fields, null, function (error, pair) {
+					var url = self.baseUrl() + "/ipc/read.png?id=" + enc(job.id) + "&part=" + (first + partIndex) + fmtQuery;
+					self.load(slot, url, deadline, self.fields, null, function (error, value) {
 						if (finished || frameToken !== frameGeneration) return;
 						if (error) {
 							// Header reads can be pending while the translator works. Data retries are bounded.
@@ -1646,10 +1742,14 @@
 							else fail(error);
 							return;
 						}
-						pairs[partIndex] = pair; completed++;
+						items[partIndex] = value; completed++;
 						if (completed === count) {
 							var bytes = [];
-							for (var j = 0; j < pairs.length; j++) { bytes.push(pairs[j][0]); bytes.push(pairs[j][1]); }
+							if (self.mode === "q16") {
+								for (var j = 0; j < items.length; j++) bytes.push(items[j]);
+							} else {
+								for (var j = 0; j < items.length; j++) { bytes.push(items[j][0]); bytes.push(items[j][1]); }
+							}
 							after(bytes); return;
 						}
 						if (next < count) one(slot, next++, 0);
@@ -1661,7 +1761,7 @@
 				if (retry++ === 0 && nowSeconds() + 1 < deadline) {
 					frameGeneration++;
 					for (var i = 0; i < self.slots.length; i++) self.slots[i].request = null;
-					// Slow layouts can still show the previous image after its new load event.
+					// Slow layouts or resolution changes recalibrate cleanly before retrying once.
 					self.layoutGrace = 0.6;
 					self.ready = false; calibrate(readFrame); return;
 				}
@@ -1670,7 +1770,8 @@
 			function readFrame() {
 				if (finished) return;
 				frameGeneration++;
-				readPairs(0, 6, function (header) {
+				var headerParts = self.mode === "q16" ? 12 : 6;
+				readParts(0, headerParts, function (header) {
 					if (header[0] !== 84 || header[1] !== 89 || header[2] !== 73 || header[3] !== 49) {
 						frameError("image_bad_frame"); return;
 					}
@@ -1679,7 +1780,8 @@
 					if (!packedLength || packedLength > 8256 || !rawLength || rawLength > 8192) {
 						frameError("image_bad_frame"); return;
 					}
-					readPairs(6, Math.ceil(packedLength / 2), function (bytes) {
+					var bodyParts = self.mode === "q16" ? packedLength : Math.ceil(packedLength / 2);
+					readParts(headerParts, bodyParts, function (bytes) {
 						try {
 							var raw = self.unpack(bytes.slice(0, packedLength), rawLength);
 							if (self.crc32(raw) !== crc) throw new Error("image_bad_crc");
@@ -1689,20 +1791,24 @@
 							if (envelope.id !== job.id || !envelope.result || typeof envelope.result.ok !== "boolean") {
 								throw new Error("image_bad_identity");
 							}
+							self.lastError = "";
 							finish(envelope.result);
 						} catch (e) { frameError(e.message || "image_bad_frame"); }
 					}, frameError);
 				});
 			}
 			calibrate(function () {
-				var url = BRIDGE_BASE + "/ipc/start.png?id=" + enc(job.id) + "&op=" + enc(job.op)
-					+ "&d=" + enc(JSON.stringify(job.payload || {}));
+				var fmtQuery = self.mode === "q16" ? "&fmt=q16" : "";
+				var url = self.baseUrl() + "/ipc/start.png?id=" + enc(job.id) + "&op=" + enc(job.op)
+					+ "&d=" + enc(JSON.stringify(job.payload || {})) + fmtQuery;
 				function start(attempt) {
 					if (finished) return;
 					self.load(self.slots[0], url, deadline, self.fields, [1, 1], function (error) {
 						if (finished) return;
 						if (error) {
 							if (attempt < 2 && error === "image_load_failed") { $.Schedule(0.25, function () { start(attempt + 1); }); return; }
+							// 分辨率切换或桥重连时允许下次请求重新自校准
+							if (error === "image_timeout") self.ready = false;
 							fail(error); return;
 						}
 						readFrame();

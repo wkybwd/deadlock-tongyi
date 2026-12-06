@@ -60,7 +60,9 @@ from ..settings import (MODEL_FIELDS, PROVIDERS, TARGET_LANG_CHOICES, AppSetting
                         provider_label, provider_models, reset_settings, save_settings,
                         separator_text, settings_path)
 from .settings_page import PAGE as SETTINGS_PAGE
-from .image_ipc import IPCError, ImageIPC, MAX_PARTS, png_bytes, validate_id
+from .image_ipc import (IPCError, ImageIPC, MAX_FRAME, MAX_PARTS,
+                        Q16_PROBE_UNITS, Q16_START_UNITS, Q16_STEP,
+                        png_bytes, q16_png_dims, validate_id)
 from ..translate.cache import TranslationCache
 from ..translate.client import ChatTranslator, describe_error
 from ..translate.prompt import is_receive_direction, normalize_target, target_of
@@ -1345,8 +1347,19 @@ class _Handler(BaseHTTPRequestHandler):
                     raise IPCError(400, "ipc_bad_query")
                 return values[0]
 
+            fmt = one("fmt") if "fmt" in query else ""
+            if fmt not in ("", "q16"):
+                raise IPCError(400, "ipc_bad_query")
+
             if path == "/ipc/probe.png":
-                self._send(200, png_bytes(17, 29), "image/png")
+                if fmt == "q16":
+                    self._send(
+                        200,
+                        png_bytes(Q16_PROBE_UNITS[0] * Q16_STEP, Q16_PROBE_UNITS[1] * Q16_STEP),
+                        "image/png",
+                    )
+                else:
+                    self._send(200, png_bytes(17, 29), "image/png")
                 return
             if path not in ("/ipc/start.png", "/ipc/read.png"):
                 raise IPCError(404, "ipc_not_found")
@@ -1367,19 +1380,32 @@ class _Handler(BaseHTTPRequestHandler):
                 if not isinstance(payload, dict):
                     raise IPCError(400, "ipc_bad_json")
                 self.image_ipc.start(request_id, op, payload)
-                self._send(200, png_bytes(1, 1), "image/png")
+                if fmt == "q16":
+                    self._send(
+                        200,
+                        png_bytes(Q16_START_UNITS[0] * Q16_STEP, Q16_START_UNITS[1] * Q16_STEP),
+                        "image/png",
+                    )
+                else:
+                    self._send(200, png_bytes(1, 1), "image/png")
                 return
             part_text = one("part")
             if not part_text.isascii() or not part_text.isdecimal() or len(part_text) > 5:
                 raise IPCError(400, "ipc_bad_part")
             part = int(part_text)
-            if part >= MAX_PARTS:
+            max_index = MAX_FRAME if fmt == "q16" else MAX_PARTS
+            if part >= max_index:
                 raise IPCError(400, "ipc_bad_part")
             # The cache-busting nonce does not select or execute a job.
             if "nonce" in query:
                 validate_id(one("nonce"))
-            first, second = self.image_ipc.read_pair(request_id, part)
-            self._send(200, png_bytes(first + 1, second + 1), "image/png")
+            if fmt == "q16":
+                byte_val = self.image_ipc.read_byte(request_id, part)
+                w, h = q16_png_dims(byte_val)
+                self._send(200, png_bytes(w, h), "image/png")
+            else:
+                first, second = self.image_ipc.read_pair(request_id, part)
+                self._send(200, png_bytes(first + 1, second + 1), "image/png")
         except IPCError as error:
             self._json({"ok": False, "error": error.error}, error.status)
         except (ValueError, UnicodeError):

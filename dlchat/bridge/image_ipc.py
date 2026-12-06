@@ -29,6 +29,10 @@ MAX_RAW = 8192
 MAX_PACKED = 8256
 MAX_FRAME = HEADER_SIZE + MAX_PACKED
 MAX_PARTS = (MAX_FRAME + 1) // 2
+# Resolution-independent q16 mode: 4 bits per axis on a 16px grid (16..256px).
+Q16_STEP = 16
+Q16_PROBE_UNITS = (10, 15)  # 160x240px self-calibration target
+Q16_START_UNITS = (1, 1)    # 16x16px start acknowledgment
 ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,96}\Z", re.ASCII)
 OP_RE = re.compile(r"[a-z]+(?:/[a-z]+)?\Z", re.ASCII)
 
@@ -123,7 +127,16 @@ def encode_result(request_id: str, result: Any) -> bytes:
     return struct.pack("<4sHHI", MAGIC, len(packed), len(raw), zlib.crc32(raw)) + packed
 
 
-@lru_cache(maxsize=256)
+def q16_png_dims(byte: int) -> tuple[int, int]:
+    """Encode one byte as (high_nibble + 1) * 16 x (low_nibble + 1) * 16."""
+    if isinstance(byte, bool) or not isinstance(byte, int) or not 0 <= byte <= 255:
+        raise ValueError("Byte value must be between 0 and 255")
+    hi = (byte >> 4) & 0x0F
+    lo = byte & 0x0F
+    return (hi + 1) * Q16_STEP, (lo + 1) * Q16_STEP
+
+
+@lru_cache(maxsize=512)
 def png_bytes(width: int, height: int) -> bytes:
     if not (1 <= width <= 256 and 1 <= height <= 256):
         raise ValueError("PNG dimensions must be between 1 and 256")
@@ -255,3 +268,19 @@ class ImageIPC:
                 raise IPCError(400, "ipc_bad_part")
             self._jobs.move_to_end(request_id)
             return job.frame[offset], job.frame[offset + 1] if offset + 1 < len(job.frame) else 0
+
+    def read_byte(self, request_id: str, index: int) -> int:
+        validate_id(request_id)
+        if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < MAX_FRAME:
+            raise IPCError(400, "ipc_bad_part")
+        with self._lock:
+            self._expire_locked()
+            job = self._jobs.get(request_id)
+            if job is None:
+                raise IPCError(404, "ipc_missing")
+            if job.frame is None:
+                raise IPCError(425, "ipc_pending")
+            if index >= len(job.frame):
+                raise IPCError(400, "ipc_bad_part")
+            self._jobs.move_to_end(request_id)
+            return job.frame[index]

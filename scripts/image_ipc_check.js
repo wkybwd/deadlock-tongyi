@@ -76,7 +76,13 @@ class FakeServer {
   request(url, complete) {
     const parsed = new URL(url), query = parsed.searchParams;
     this.requests.push({ time: this.clock.time, path: parsed.pathname, query: Object.fromEntries(query), url });
-    if (parsed.pathname.endsWith("probe.png")) { complete({ width: 17, height: 29 }); return; }
+    if (this.options.blockHost && parsed.hostname === this.options.blockHost) {
+      complete({ failed: true }); return;
+    }
+    const q16 = !this.options.legacyOnly && query.get("fmt") === "q16";
+    if (parsed.pathname.endsWith("probe.png")) {
+      complete(q16 ? { width: 160, height: 240 } : { width: 17, height: 29 }); return;
+    }
     const id = query.get("id");
     if (!this.firstId) this.firstId = id;
     if (parsed.pathname.endsWith("start.png")) {
@@ -91,7 +97,7 @@ class FakeServer {
       }
       job.starts++;
       if (this.options.blackholeFirst && id === this.firstId) return;
-      complete({ width: 1, height: 1 }); return;
+      complete(q16 ? { width: 16, height: 16 } : { width: 1, height: 1 }); return;
     }
     if (parsed.pathname.endsWith("read.png")) {
       const job = this.jobs.get(id);
@@ -101,7 +107,8 @@ class FakeServer {
       if (part === 0) job.rounds++;
       const first = id === this.firstId;
       if (first && this.options.failOnce && !job.failed) { job.failed = true; complete({ failed: true }); return; }
-      if (first && this.options.failManyData && job.rounds <= 1 && part >= 6 && part < 14) {
+      const failMin = q16 ? 12 : 6, failMax = q16 ? 20 : 14;
+      if (first && this.options.failManyData && job.rounds <= 1 && part >= failMin && part < failMax) {
         job.parallelFailures = (job.parallelFailures || 0) + 1; complete({ failed: true }); return;
       }
       const changes = { id: first && this.options.wrongId ? "old-unrelated-job" : id,
@@ -109,6 +116,11 @@ class FakeServer {
       const bytes = first && this.options.replayOldFrame
         ? frame("prior-completed-job-17", { ok: true, translation: "old cached success" })
         : frame(id, job.result, changes);
+      if (q16) {
+        if (part >= bytes.length) { job.outOfRange = (job.outOfRange || 0) + 1; complete({ failed: true }); return; }
+        const b = bytes[part];
+        complete({ width: ((b >> 4) + 1) * 16, height: ((b & 15) + 1) * 16 }); return;
+      }
       const offset = part * 2;
       if (offset >= bytes.length + 1) { job.outOfRange = (job.outOfRange || 0) + 1; complete({ failed: true }); return; }
       complete({ width: (bytes[offset] || 0) + 1, height: (bytes[offset + 1] || 0) + 1 }); return;
@@ -119,13 +131,25 @@ class FakeServer {
 
 function makeSurface(clock, server, options = {}, sharedHud) {
   const serial = options.serial || 1, handlers = new WeakMap(), messages = [], created = [];
+  const scaleState = {
+    x: options.scaleX !== undefined ? options.scaleX : (options.scale || 1),
+    y: options.scaleY !== undefined ? options.scaleY : (options.scale || 1),
+  };
+  const roundFn = options.roundMode === "floor" ? Math.floor
+    : options.roundMode === "ceil" ? Math.ceil : Math.round;
+  let jitterSeq = 0;
+  function applyScale(raw, s) {
+    const jitter = options.jitter ? (((jitterSeq++) % 3) - 1) * options.jitter : 0;
+    return Math.max(1, roundFn(raw * s) + jitter);
+  }
   function panel(type, parent, id) {
     const attrs = {}, classes = new Set();
     const value = { id, type, visible: true, text: "", style: {}, Children: [], _parent: parent, _deleted: false,
       contentwidth: type === "Image" ? 0 : 1280, contentheight: type === "Image" ? 0 : 720,
       desiredlayoutwidth: type === "Image" ? 0 : 1280, desiredlayoutheight: type === "Image" ? 0 : 720,
       actuallayoutwidth: type === "Image" ? 0 : 1280, actuallayoutheight: type === "Image" ? 0 : 720,
-      actualuiscale_x: options.scale || 1, actualuiscale_y: options.scale || 1,
+      get actualuiscale_x() { return scaleState.x; },
+      get actualuiscale_y() { return scaleState.y; },
       IsValid() { return !this._deleted; }, IsVisible() { return this.visible; }, GetParent() { return this._parent; },
       GetChildCount() { return this.Children.length; }, GetChild(index) { return this.Children[index] || null; },
       FindChildTraverse(wanted) { for (const child of this.Children) { if (child.id === wanted) return child; const nested = child.FindChildTraverse(wanted); if (nested) return nested; } return null; },
@@ -148,8 +172,10 @@ function makeSurface(clock, server, options = {}, sharedHud) {
             if (response.failed) { emit("ImageFailedLoad"); return; }
             if (current) clock.schedule(options.layoutDelay === undefined ? 0.2 : options.layoutDelay, () => {
               if (this._generation !== generation || this._deleted) return;
-              const w = /^\d+px$/.test(this.style.width || "") ? parseInt(this.style.width, 10) : response.width;
-              const h = /^\d+px$/.test(this.style.height || "") ? parseInt(this.style.height, 10) : response.height;
+              const rawW = /^\d+px$/.test(this.style.width || "") ? parseInt(this.style.width, 10) : response.width;
+              const rawH = /^\d+px$/.test(this.style.height || "") ? parseInt(this.style.height, 10) : response.height;
+              const w = applyScale(rawW, scaleState.x);
+              const h = applyScale(rawH, scaleState.y);
               this.contentwidth = this.desiredlayoutwidth = this.actuallayoutwidth = w;
               this.contentheight = this.desiredlayoutheight = this.actuallayoutheight = h;
             });
@@ -179,7 +205,7 @@ function makeSurface(clock, server, options = {}, sharedHud) {
   vm.createContext(context); vm.runInContext(instrumented, context, { filename: sourcePath });
   const state = context.__imageIpcTest;
   state.channel.mode = "image";
-  return { state, hud, contextPanel, created, messages, panel };
+  return { state, hud, contextPanel, created, messages, panel, scaleState };
 }
 
 function send(surface, op, payload, timeout = 20) {
@@ -214,7 +240,7 @@ check("early zero layout and UTF-8/LZSS round-trip", () => {
   const pending = send(surface, "translate", { text });
   clock.runUntil(() => pending.done);
   assert(pending.value.ok, JSON.stringify(pending.value)); assert.strictEqual(pending.value.translation, text); assert.strictEqual(pending.count, 1);
-  assert(surface.created.filter(x => x.type === "Image").length <= 18, "Image pool must remain bounded");
+  assert(surface.created.filter(x => x.type === "Image").length <= 34, "Image pool must remain bounded");
   const reads = server.requests.filter(x => x.path.endsWith("read.png"));
   assert(reads.every(x => x.query.nonce), "Every image read needs a cache-busting nonce");
   assert.strictEqual(new Set(reads.map(x => x.query.nonce)).size, reads.length, "Image read nonces must be unique");
@@ -342,6 +368,67 @@ check("pool stays bounded across repeated jobs and a fractional UI scale", () =>
     const pending = send(surface, "translate", { text: "pool-job-" + index }); clock.runUntil(() => pending.done);
     assert.strictEqual(pending.value.translation, "pool-job-" + index, JSON.stringify(pending.value));
   }
-  assert(surface.created.filter(x => x.type === "Image").length <= 18, "Repeated jobs must reuse the fixed image pool");
+  assert(surface.created.filter(x => x.type === "Image").length <= 34, "Repeated jobs must reuse the fixed image pool");
+});
+check("multi-resolution 480p to 4K, asymmetric scaling, floor/ceil rounding and jitter", () => {
+  const cases = [
+    { name: "480p", scaleX: 0.44444445, scaleY: 0.44444445, roundMode: "round", jitter: 1 },
+    { name: "720p", scaleX: 720 / 1080, scaleY: 720 / 1080, roundMode: "floor", jitter: 1 },
+    { name: "900p", scaleX: 900 / 1080, scaleY: 900 / 1080, roundMode: "ceil", jitter: 1 },
+    { name: "1080p", scaleX: 1, scaleY: 1, roundMode: "round", jitter: 2 },
+    { name: "1200p", scaleX: 1200 / 1080, scaleY: 1200 / 1080, roundMode: "floor", jitter: 2 },
+    { name: "2K-1440p", scaleX: 1440 / 1080, scaleY: 1440 / 1080, roundMode: "round", jitter: 2 },
+    { name: "2K-floor", scaleX: 1440 / 1080, scaleY: 1440 / 1080, roundMode: "floor", jitter: 2 },
+    { name: "1600p", scaleX: 1600 / 1080, scaleY: 1600 / 1080, roundMode: "ceil", jitter: 2 },
+    { name: "4K-2160p", scaleX: 2.0, scaleY: 2.0, roundMode: "round", jitter: 3 },
+    { name: "stretched", scaleX: 1.3333, scaleY: 1.12, roundMode: "round", jitter: 2 },
+  ];
+  for (const cfg of cases) {
+    const clock = new Clock(), server = new FakeServer(clock);
+    const surface = makeSurface(clock, server, cfg);
+    const text = cfg.name + " 中文测试 · mid boss & 魂瓮 🎯";
+    const pending = send(surface, "translate", { text });
+    clock.runUntil(() => pending.done);
+    assert(pending.value.ok, cfg.name + " failed: " + JSON.stringify(pending.value));
+    assert.strictEqual(pending.value.translation, text, cfg.name + " mismatch");
+    assert.strictEqual(surface.state.imageChannel.mode, "q16");
+  }
+});
+check("mid-session resolution switches recalibrate immediately on first request", () => {
+  const clock = new Clock(), server = new FakeServer(clock);
+  const surface = makeSurface(clock, server, { scale: 1.0 });
+  const hops = [
+    { x: 1.0, y: 1.0, text: "先在1080p翻译", expectedU: 16 },
+    { x: 1440 / 1080, y: 1440 / 1080, text: "中途切到2K直接成功", expectedU: 21.33 },
+    { x: 2.0, y: 2.0, text: "再切到4K直接成功", expectedU: 32 },
+    { x: 720 / 1080, y: 720 / 1080, text: "再切到720p依然一次成功", expectedU: 10.67 },
+    { x: 1.3333, y: 1.05, text: "非等比窗口缩放一次成功", expectedU: 21.33 },
+  ];
+  for (const hop of hops) {
+    surface.scaleState.x = hop.x; surface.scaleState.y = hop.y;
+    const pending = send(surface, "translate", { text: hop.text });
+    clock.runUntil(() => pending.done);
+    assert(pending.value.ok, hop.text + " failed on first request: " + JSON.stringify(pending.value));
+    assert.strictEqual(pending.value.translation, hop.text);
+    assert(Math.abs(surface.state.imageChannel.unitX - hop.expectedU) < 0.5);
+  }
+});
+check("localhost blocked automatically falls back to 127.0.0.1", () => {
+  const clock = new Clock(), server = new FakeServer(clock, { blockHost: "localhost" });
+  const surface = makeSurface(clock, server, { scale: 1440 / 1080 });
+  const pending = send(surface, "translate", { text: "回退127成功" });
+  clock.runUntil(() => pending.done);
+  assert(pending.value.ok, JSON.stringify(pending.value));
+  assert.strictEqual(pending.value.translation, "回退127成功");
+  assert.strictEqual(surface.state.imageChannel.baseIndex, 1);
+});
+check("legacy 17x29 bridge on 1080p remains backward compatible", () => {
+  const clock = new Clock(), server = new FakeServer(clock, { legacyOnly: true });
+  const surface = makeSurface(clock, server, { scale: 1.0 });
+  const pending = send(surface, "translate", { text: "兼容旧版桥" });
+  clock.runUntil(() => pending.done);
+  assert(pending.value.ok, JSON.stringify(pending.value));
+  assert.strictEqual(pending.value.translation, "兼容旧版桥");
+  assert.strictEqual(surface.state.imageChannel.mode, "legacy");
 });
 console.log("image_ipc_check: " + checks.length + " checks passed\n" + checks.map(x => "  ✓ " + x).join("\n"));
