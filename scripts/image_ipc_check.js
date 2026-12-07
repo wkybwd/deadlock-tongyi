@@ -99,7 +99,7 @@ class FakeServer {
         let result;
         if (op === "health") {
           result = this.options.legacyBridge ? { ok: true, provider: "offline-image-test" }
-            : { ok: true, bv: "0.4.3", provider: "offline-image-test" };
+            : { ok: true, r: 1, bv: "0.4.4", provider: "offline-image-test" };
         } else if (op === "settings") {
           result = { ok: true, marker: payload.marker || "settings" };
         } else if (op === "translate_batch") {
@@ -260,7 +260,7 @@ check("early zero layout and UTF-8/LZSS round-trip", () => {
   const pending = send(surface, "translate", { text });
   clock.runUntil(() => pending.done);
   assert(pending.value.ok, JSON.stringify(pending.value)); assert.strictEqual(pending.value.translation, text); assert.strictEqual(pending.count, 1);
-  assert(surface.created.filter(x => x.type === "Image").length <= 66, "Image pool must remain bounded");
+  assert(surface.created.filter(x => x.type === "Image").length <= 18, "Image pool must remain bounded to <=18 panels");
   const reads = server.requests.filter(x => x.path.endsWith("read.png"));
   assert(reads.every(x => x.query.nonce), "Every image read needs a cache-busting nonce");
   assert.strictEqual(new Set(reads.map(x => x.query.nonce)).size, reads.length, "Image read nonces must be unique");
@@ -388,7 +388,7 @@ check("pool stays bounded across repeated jobs and a fractional UI scale", () =>
     const pending = send(surface, "translate", { text: "pool-job-" + index }); clock.runUntil(() => pending.done);
     assert.strictEqual(pending.value.translation, "pool-job-" + index, JSON.stringify(pending.value));
   }
-  assert(surface.created.filter(x => x.type === "Image").length <= 66, "Repeated jobs must reuse the fixed image pool");
+  assert(surface.created.filter(x => x.type === "Image").length <= 18, "Repeated jobs must reuse the fixed 16+1 image pool");
 });
 check("multi-resolution 480p to 4K, asymmetric scaling, floor/ceil rounding and jitter", () => {
   const cases = [
@@ -465,19 +465,31 @@ check("layoutGrace recovers back to 0.05 after clean successes", () => {
   }
   assert.strictEqual(surface.state.imageChannel.layoutGrace, 0.05);
 });
-check("fast pipeline delivers compact translation under 0.35s on realistic layout delay", () => {
+check("frame-paced 16-slot pipeline delivers compact translation under 0.75s with <=8 SetImage per wave", () => {
   const clock = new Clock(), server = new FakeServer(clock, { translations: { "he is low, dive him": "他残血，冲他" } });
   const surface = makeSurface(clock, server, { scale: 1440 / 1080, layoutDelay: 0.03, loadDelay: 0.01 });
   // Pre-calibrate once (as done by initial health check)
   const warmup = send(surface, "health", { view: "compact" });
   clock.runUntil(() => warmup.done);
   assert(warmup.value.ok);
+  const reqCountBefore = server.requests.length;
   const t0 = clock.time;
   const req = send(surface, "translate", { text: "he is low, dive him", compact: true });
   clock.runUntil(() => req.done);
   const elapsed = clock.time - t0;
   assert(req.value.ok && req.value.translation === "他残血，冲他");
-  assert(elapsed < 0.35, "Compact image transport took too long: " + elapsed.toFixed(3) + "s");
+  assert(elapsed < 0.75, "Frame-paced compact image transport took too long: " + elapsed.toFixed(3) + "s");
+  // Verify wave pacing: no single clock instant fires more than 8 SetImage calls
+  const byTime = new Map();
+  for (const r of server.requests.slice(reqCountBefore)) {
+    const k = r.time.toFixed(4);
+    byTime.set(k, (byTime.get(k) || 0) + 1);
+  }
+  const peakBurst = Math.max(...byTime.values());
+  assert(peakBurst <= 8, "Single-frame SetImage burst exceeded wave cap: " + peakBurst);
+  // Shared ticker must stop completely once idle
+  clock.advance(0.1);
+  assert.strictEqual(surface.state.imageChannel.tickerActive, false, "Shared ticker must stop when idle");
 });
 check("dedicated probeSlot prevents stale data slot size from corrupting recalibration", () => {
   const clock = new Clock(), server = new FakeServer(clock);

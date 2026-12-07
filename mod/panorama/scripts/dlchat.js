@@ -27,7 +27,7 @@
 	var BRIDGE_PORT = BRIDGE_PORTS[0];
 	var BRIDGE_BASE = "http://" + BRIDGE_HOST + ":" + BRIDGE_PORT;
 	var TITLE_PREFIX = "LCT";          // 与桥页面约定：title = LCT<id><json>
-	var MOD_VERSION = "0.4.3";
+	var MOD_VERSION = "0.4.4";
 	var MOD_TAG = "tongyi-mod/" + MOD_VERSION;
 	var BATCH_MAX = 4;                 // 团战刷屏合并批量并发上限
 	var BATCH_TEXT_LIMIT = 600;        // 单批原文字符上限（防 URL 过长）
@@ -39,9 +39,15 @@
 	var TITLE_POLL_SECONDS = 0.15;     // title 轮询间隔
 	var REQUEST_TIMEOUT = 30;          // 单请求超时（秒）
 	var FIRST_TIMEOUT = 30;            // 首次请求：网页引擎初始化可能很慢，给足时间
-	var HEALTH_INTERVAL = 25;          // 桥健康探测间隔（减少与聊天翻译抢单槽队列）
-	var ROW_SCAN_SECONDS = 0.12;       // 聊天行扫描间隔（兼顾低延迟与低开销）
-	var INPUT_SCAN_SECONDS = 0.1;      // 输入框扫描间隔
+	var HEALTH_INTERVAL = 45;          // 聊天窗增量心跳间隔（秒，配合 rev 仅 ~54B）
+	var QUIET_HEALTH_INTERVAL = 120;   // 头顶气泡静默心跳间隔（秒，错峰不抢主线程）
+	var RECONNECT_INTERVAL = 25;       // 断线重连探测间隔（秒）
+	var ROW_SCAN_SECONDS = 0.25;       // 聊天行扫描间隔（兼顾响应与帧生成稳定性）
+	var INPUT_SCAN_SECONDS = 0.25;     // 输入框兜底扫描间隔（打字另有事件钩子即时响应）
+	var IMAGE_POOL_SIZE = 16;          // 单上下文数据槽上限（3 实例合计 51 面板，避免 195 面板重排）
+	var IMAGE_WAVE_SIZE = 8;           // 单小波最高 SetImage 并发数（防单帧纹理上传尖峰）
+	var IMAGE_WAVE_DELAY = 0.02;       // 小波间隔（秒）
+	var IMAGE_POLL_SECONDS = 0.03;     // 单一共享轮询器周期（~33Hz，空闲时自动停表）
 	var STATUS_HOLD_SECONDS = 5;       // 状态提示停留（秒）
 	var SENT_MEMORY_SECONDS = 45;      // 记住自己刚发出去的英文，别把它又翻回中文
 	// 同一行翻译失败后最多自动重试几次（桥不通时避免同一句反复占队列）
@@ -1045,7 +1051,11 @@
 			}
 		};
 
-		globalThis.DLChatSelfTestRows = function () {			var before = rows.length;
+		globalThis.DLChatSelfTestRows = function () {
+			var before = rows.length;
+			surfaceCache.chatAt = -10;
+			surfaceCache.bubbleAt = -10;
+			surfaceCache.lobbyAt = -10;
 			try { scanAllSurfaces(); } catch (e) { return "scan:FAIL(" + e + ")"; }
 			var counts = {};
 			var queued = [];
@@ -1501,7 +1511,7 @@
 	var imageChannel = {
 		host: null, slots: [], probeSlot: null, ready: false, fields: null, mode: "q16",
 		unitX: 16, unitY: 16, calibratedSig: "", baseIndex: 0, portIndex: 0, lastProbe: "", lastError: "",
-		nonce: 0, layoutGrace: 0.05, cleanSuccesses: 0,
+		nonce: 0, layoutGrace: 0.05, cleanSuccesses: 0, tickerActive: false,
 		session: "i" + (Date.now() % 1679616).toString(36) + Math.floor(Math.random() * 46656).toString(36),
 		crcTable: null,
 
@@ -1590,7 +1600,7 @@
 			}
 			// 专用校准槽：永远只加载 160x240 的 probe.png，避免重校准时误读残留数据包尺寸。
 			this.probeSlot = makeSlot(hostId + "_probe");
-			for (var i = 0; i < 64; i++) {
+			for (var i = 0; i < IMAGE_POOL_SIZE; i++) {
 				this.slots.push(makeSlot(hostId + "_" + i));
 			}
 		},
@@ -1617,86 +1627,117 @@
 			req.done(error, value);
 		},
 
+		hasActiveRequests: function () {
+			if (this.probeSlot && this.probeSlot.request) return true;
+			for (var i = 0; i < this.slots.length; i++) {
+				if (this.slots[i] && this.slots[i].request) return true;
+			}
+			return false;
+		},
+
+		pollSlot: function (slot, now) {
+			var req = slot.request;
+			if (!req) return;
+			if (!this.ownsHost()) { this.finishSlot(slot, "image_owner_changed"); return; }
+			if (now >= req.deadline) { this.finishSlot(slot, "image_timeout"); return; }
+			if (req.ackOnly || !req.loaded || now < req.notBefore) return;
+			var fields = req.fields;
+			var expected = req.expected;
+			var candidates = fields ? [fields] : [
+				["contentwidth", "contentheight"], ["desiredlayoutwidth", "desiredlayoutheight"],
+				["actuallayoutwidth", "actuallayoutheight"]
+			];
+			for (var f = 0; f < candidates.length; f++) {
+				var w = Number(slot.panel[candidates[f][0]]), h = Number(slot.panel[candidates[f][1]]);
+				if (!isFinite(w) || !isFinite(h) || w < 1 || h < 1) continue;
+				if (expected === "probe") {
+					var ux = w / 10, uy = h / 15, ratio = ux / uy;
+					if (ux >= 4 && ux <= 128 && uy >= 4 && uy <= 128 && ratio >= 0.5 && ratio <= 2.0) {
+						var qKey = "q16:" + candidates[f].join(":") + ":" + Math.round(w * 10) + ":" + Math.round(h * 10);
+						if (req.stable === qKey) {
+							this.fields = candidates[f]; this.mode = "q16";
+							this.unitX = ux; this.unitY = uy;
+							this.calibratedSig = this.scaleSig();
+							this.lastProbe = Math.round(w) + "x" + Math.round(h);
+							this.finishSlot(slot, null, null); return;
+						}
+						req.stable = qKey;
+						break;
+					}
+					// 兼容旧版未更新桥在 1080p 下回传 17x29 探针
+					if (Math.abs(w - 17) <= 0.01 && Math.abs(h - 29) <= 0.01) {
+						var lKey = "legacy:" + candidates[f].join(":") + ":17:29";
+						if (req.stable === lKey) {
+							this.fields = candidates[f]; this.mode = "legacy";
+							this.unitX = 1; this.unitY = 1;
+							this.calibratedSig = this.scaleSig();
+							this.lastProbe = "17x29";
+							this.finishSlot(slot, null, null); return;
+						}
+						req.stable = lKey;
+						break;
+					}
+					continue;
+				}
+				if (this.mode === "q16") {
+					var gx = Math.round(w / this.unitX), gy = Math.round(h / this.unitY);
+					if (gx < 1 || gx > 16 || gy < 1 || gy > 16) continue;
+					if (Math.abs(w - gx * this.unitX) > this.unitX * 0.42 ||
+						Math.abs(h - gy * this.unitY) > this.unitY * 0.42) continue;
+					if (expected && (gx !== expected[0] || gy !== expected[1])) continue;
+					var gKey = candidates[f].join(":") + ":" + gx + ":" + gy;
+					if (req.stable === gKey) {
+						this.finishSlot(slot, null, ((gx - 1) << 4) | (gy - 1)); return;
+					}
+					req.stable = gKey;
+					break;
+				}
+				if (w > 256 || h > 256 ||
+					Math.abs(w - Math.round(w)) > 0.01 || Math.abs(h - Math.round(h)) > 0.01) continue;
+				w = Math.round(w); h = Math.round(h);
+				if (expected && (w !== expected[0] || h !== expected[1])) continue;
+				var key = candidates[f].join(":") + ":" + w + ":" + h;
+				if (req.stable === key) {
+					if (!fields) this.fields = candidates[f];
+					this.finishSlot(slot, null, [w - 1, h - 1]); return;
+				}
+				req.stable = key;
+				break;
+			}
+		},
+
+		// 整个上下文共用单一 25Hz 轮询器，取代旧版 64 路独立 50Hz 定时器，空闲时自动停表。
+		ensureTicker: function () {
+			if (this.tickerActive) return;
+			this.tickerActive = true;
+			var self = this;
+			function tick() {
+				var now = nowSeconds();
+				if (self.probeSlot && self.probeSlot.request) self.pollSlot(self.probeSlot, now);
+				for (var i = 0; i < self.slots.length; i++) {
+					var s = self.slots[i];
+					if (s && s.request) self.pollSlot(s, now);
+				}
+				if (self.hasActiveRequests()) {
+					$.Schedule(IMAGE_POLL_SECONDS, tick);
+				} else {
+					self.tickerActive = false;
+				}
+			}
+			$.Schedule(IMAGE_POLL_SECONDS, tick);
+		},
+
 		load: function (slot, url, deadline, fields, expected, done, onLoaded) {
-			var self = this, generation = ++slot.generation;
+			slot.generation += 1;
 			var ackOnly = expected === "ack";
 			slot.request = {
 				loaded: false, stable: null, deadline: deadline, done: done,
+				fields: fields || null, expected: expected || null,
 				ackOnly: ackOnly, onLoaded: onLoaded || null, notifiedLoaded: false
 			};
-			function poll() {
-				var req = slot.request;
-				if (!req || slot.generation !== generation) return;
-				if (!self.ownsHost()) { self.finishSlot(slot, "image_owner_changed"); return; }
-				if (nowSeconds() >= req.deadline) { self.finishSlot(slot, "image_timeout"); return; }
-				if (!req.ackOnly && req.loaded && nowSeconds() >= req.notBefore) {
-					var candidates = fields ? [fields] : [
-						["contentwidth", "contentheight"], ["desiredlayoutwidth", "desiredlayoutheight"],
-						["actuallayoutwidth", "actuallayoutheight"]
-					];
-					for (var f = 0; f < candidates.length; f++) {
-						var w = Number(slot.panel[candidates[f][0]]), h = Number(slot.panel[candidates[f][1]]);
-						if (!isFinite(w) || !isFinite(h) || w < 1 || h < 1) continue;
-						if (expected === "probe") {
-							var ux = w / 10, uy = h / 15, ratio = ux / uy;
-							if (ux >= 4 && ux <= 128 && uy >= 4 && uy <= 128 && ratio >= 0.5 && ratio <= 2.0) {
-								var qKey = "q16:" + candidates[f].join(":") + ":" + Math.round(w * 10) + ":" + Math.round(h * 10);
-								if (req.stable === qKey) {
-									self.fields = candidates[f]; self.mode = "q16";
-									self.unitX = ux; self.unitY = uy;
-									self.calibratedSig = self.scaleSig();
-									self.lastProbe = Math.round(w) + "x" + Math.round(h);
-									self.finishSlot(slot, null, null); return;
-								}
-								req.stable = qKey;
-								break;
-							}
-							// 兼容旧版未更新桥在 1080p 下回传 17x29 探针
-							if (Math.abs(w - 17) <= 0.01 && Math.abs(h - 29) <= 0.01) {
-								var lKey = "legacy:" + candidates[f].join(":") + ":17:29";
-								if (req.stable === lKey) {
-									self.fields = candidates[f]; self.mode = "legacy";
-									self.unitX = 1; self.unitY = 1;
-									self.calibratedSig = self.scaleSig();
-									self.lastProbe = "17x29";
-									self.finishSlot(slot, null, null); return;
-								}
-								req.stable = lKey;
-								break;
-							}
-							continue;
-						}
-						if (self.mode === "q16") {
-							var gx = Math.round(w / self.unitX), gy = Math.round(h / self.unitY);
-							if (gx < 1 || gx > 16 || gy < 1 || gy > 16) continue;
-							if (Math.abs(w - gx * self.unitX) > self.unitX * 0.42 ||
-								Math.abs(h - gy * self.unitY) > self.unitY * 0.42) continue;
-							if (expected && (gx !== expected[0] || gy !== expected[1])) continue;
-							var gKey = candidates[f].join(":") + ":" + gx + ":" + gy;
-							if (req.stable === gKey) {
-								self.finishSlot(slot, null, ((gx - 1) << 4) | (gy - 1)); return;
-							}
-							req.stable = gKey;
-							break;
-						}
-						if (w > 256 || h > 256 ||
-							Math.abs(w - Math.round(w)) > 0.01 || Math.abs(h - Math.round(h)) > 0.01) continue;
-						w = Math.round(w); h = Math.round(h);
-						if (expected && (w !== expected[0] || h !== expected[1])) continue;
-						var key = candidates[f].join(":") + ":" + w + ":" + h;
-						if (req.stable === key) {
-							if (!fields) self.fields = candidates[f];
-							self.finishSlot(slot, null, [w - 1, h - 1]); return;
-						}
-						req.stable = key;
-						break;
-					}
-				}
-				$.Schedule(0.02, poll);
-			}
 			try {
 				slot.panel.SetImage(url + (url.indexOf("?") === -1 ? "?" : "&") + "nonce=" + (++this.nonce) + "-" + this.session);
-				$.Schedule(0.02, poll);
+				this.ensureTicker();
 			} catch (e) { this.finishSlot(slot, "image_request_failed"); }
 		},
 
@@ -1814,10 +1855,21 @@
 					}
 					after(bytes);
 				}
+				// 按小波平摊 SetImage（每波最多 8 张、间隔 20ms），避免单帧砸入几十次 GPU 纹理上传引发画面撕裂。
+				function launchWave(slotList, startAt) {
+					if (finished || frameToken !== frameGeneration) return;
+					var end = Math.min(slotList.length, startAt + IMAGE_WAVE_SIZE);
+					for (var wi = startAt; wi < end && next < count; wi++) {
+						one(slotList[wi], next++, 0);
+					}
+					if (end < slotList.length && next < count) {
+						$.Schedule(IMAGE_WAVE_DELAY, function () { launchWave(slotList, end); });
+					}
+				}
 				function fanOutRest() {
 					if (fanned || finished || frameToken !== frameGeneration) return;
 					fanned = true;
-					for (var i = 1; i < self.slots.length && next < count; i++) one(self.slots[i], next++, 0);
+					launchWave(self.slots.slice(1), 0);
 				}
 				function one(slot, partIndex, failures) {
 					if (finished || frameToken !== frameGeneration) return;
@@ -1845,7 +1897,7 @@
 				if (waitReadyOnFirst && count > 0) {
 					one(self.slots[0], next++, 0);
 				} else {
-					for (var i = 0; i < self.slots.length && next < count; i++) one(self.slots[i], next++, 0);
+					launchWave(self.slots, 0);
 				}
 			}
 			function frameError(error) {
@@ -1933,6 +1985,7 @@
 		keySet: null,
 		backendError: "",
 		bridgeVersion: "",
+		settingsRev: 0,
 		batchSupported: true,
 		deferPumpDepth: 0,
 
@@ -2302,6 +2355,9 @@
 			} else if (job.op === "health" && result && result.ok && !this.bridgeVersion) {
 				// 旧版桥（<=0.4.2）心跳不带 bv：提前关闭批量接口，平滑退回单条翻译
 				this.batchSupported = false;
+			}
+			if (result && typeof result.r === "number" && result.r > 0) {
+				this.settingsRev = result.r;
 			}
 			if (result && typeof result.keySet === "boolean") {
 				var prevKeySet = this.keySet;
@@ -3439,13 +3495,39 @@
 		}
 	}
 
+	// 容器引用缓存 + 按上下文职责分区扫描：避免空闲时每秒几十次对整棵 HUD 树做 FindChildTraverse 深搜。
+	var surfaceCache = {
+		allowChat: true, allowBubble: true, allowLobby: true,
+		chat: null, chatAt: -10,
+		bubble: null, bubbleAt: -10,
+		lobby: null, lobbyAt: -10,
+		input: null, inputAt: -10
+	};
+
+	function cachedSurface(key, finder, root) {
+		var hit = surfaceCache[key];
+		if (isValid(hit)) return hit;
+		var now = nowSeconds();
+		if (now - surfaceCache[key + "At"] < 3.0) return null;
+		surfaceCache[key + "At"] = now;
+		hit = finder(root);
+		surfaceCache[key] = hit || null;
+		return hit;
+	}
+
 	function scanAllSurfaces() {
 		var root = null;
 		try { root = $.GetContextPanel(); } catch (e) { return; }
 		if (!isValid(root)) return;
-		scanSurface(view("ChatMessages", root), "chat");
-		scanSurface(bubbleContainer(root), "bubble");
-		scanSurface(view("ChatLinesPanel", root), "lobby");
+		if (surfaceCache.allowChat) {
+			scanSurface(cachedSurface("chat", function (r) { return view("ChatMessages", r); }, root), "chat");
+		}
+		if (surfaceCache.allowBubble) {
+			scanSurface(cachedSurface("bubble", bubbleContainer, root), "bubble");
+		}
+		if (surfaceCache.allowLobby) {
+			scanSurface(cachedSurface("lobby", function (r) { return view("ChatLinesPanel", r); }, root), "lobby");
+		}
 	}
 
 	// 按 id 找容器（找不到返回 null，交给下一层兜底）
@@ -3529,10 +3611,10 @@
 		var vis = panelOnScreen(inp);
 		var justOpened = vis && !chatInputVisible;
 		chatInputVisible = vis;
-		if (!vis || (!justOpened && !force)) return;
-		if (!bus.bridgeUp) return;
+		if (!vis || (!justOpened && !force)) return vis;
+		if (!bus.bridgeUp) return vis;
 		var now = nowSeconds();
-		if (!force && lastAttentionAt && now - lastAttentionAt < 15) return;
+		if (!force && lastAttentionAt && now - lastAttentionAt < 15) return vis;
 		if (bus.keySet === false) {
 			lastAttentionAt = now;
 			status.show("通译 缺 API Key（打开 " + settingsUrl() + " 配置）", 10);
@@ -3540,6 +3622,7 @@
 			lastAttentionAt = now;
 			status.show("通译 异常：" + shortError(bus.backendError), 8);
 		}
+		return vis;
 	}
 
 	function sendBlocked() {
@@ -3617,10 +3700,10 @@
 	function scanInput() {
 		var root = null;
 		try { root = $.GetContextPanel(); } catch (e) { return; }
-		var inp = null;
-		try { inp = root.FindChildTraverse("ChatInput"); } catch (e) {}
+		var inp = cachedSurface("input", function (r) { return view("ChatInput", r); }, root);
 		if (!isValid(inp)) return;
-		remindIfNotReady(inp, false);
+		// 聊天输入框未打开时直接短路，不在后台空读文本或跑正则。
+		if (!remindIfNotReady(inp, false)) return;
 		if (inputBusy) return;
 		if (checkSettingsCommand(inp)) return;
 		if (channel.hints.sendEnabled === false) return;      // 设置里关掉了中->英
@@ -3826,6 +3909,11 @@
 		try { hasInput = isValid(root.FindChildTraverse("ChatInput")); } catch (e) {}
 
 		var scope = hasTopBar ? "topbar" : (hasInput ? "chat" : "unknown");
+		// 按上下文职责分工：气泡实例只扫 Messages，聊天窗只扫 ChatMessages/ChatLinesPanel；
+		// 离线测试台把三者挂在同一根面板下时全部放行。
+		surfaceCache.allowChat = !hasTopBar || hasChatList || hasInput;
+		surfaceCache.allowBubble = hasTopBar || (!hasChatList && !hasInput);
+		surfaceCache.allowLobby = !hasTopBar || hasChatList || hasInput;
 		var panelFound = isValid(bus.findPanel());
 		var canHttp = probeHttpChannel();
 
@@ -3909,41 +3997,51 @@
 				afterApi();
 			});
 		}
-		// 三个布局（聊天窗 + 两队头顶气泡）错峰发起首次探测，避免刚进游戏瞬间叠加并发冲击本机端口。
+		// 三个布局（聊天窗 + 两队头顶气泡）彻底错峰探测与心跳：
+		//   · 首次探测：chat=2.0s / Team1Chat=3.5s / Team2Chat=5.0s
+		//   · 周期增量心跳：chat 每 45s，两队头顶气泡每 120s 且错开 +20s/+40s，永不同秒撞车
 		var startDelay = 2.0;
+		var periodicInterval = HEALTH_INTERVAL;
+		var firstPeriodicDelay = HEALTH_INTERVAL;
 		if (quiet) {
-			startDelay = 2.8;
+			startDelay = 3.5;
+			periodicInterval = QUIET_HEALTH_INTERVAL;
+			firstPeriodicDelay = 65;
 			var anc = root;
 			for (var ad = 0; ad < 8 && isValid(anc); ad++) {
 				var aid = "";
 				try { aid = String(anc.id || ""); } catch (e) {}
-				if (aid === "Team2Chat") { startDelay = 3.6; break; }
-				if (aid === "Team1Chat") { startDelay = 2.8; break; }
+				if (aid === "Team2Chat") { startDelay = 5.0; firstPeriodicDelay = 85; break; }
+				if (aid === "Team1Chat") { startDelay = 3.5; firstPeriodicDelay = 65; break; }
 				anc = call0(anc, "GetParent");
 			}
 		}
 		try { $.Schedule(startDelay, startRequests); } catch (e) { startRequests(); }
-		every(HEALTH_INTERVAL, function () {
+		function periodicHealth() {
 			if (bus.bridgeUp) {
-				// 已在线时只在通道完全空闲时发一次静默心跳，自动把浏览器设置页的改动同步进游戏
-				// （包含样式、分隔符、触发键以及收发开关重新开启），不刷屏也不抢翻译通道。
-				if (bus.inflight || bus.queue.length) return;
-				bus.send("health", { view: "compact", mod: MOD_VERSION }, REQUEST_TIMEOUT, function (res) {
-					if (!quiet && res && res.ok && res.keySet === false) {
-						status.show("通译 缺 API Key（打开 " + settingsUrl() + " 配置）", 8);
-					}
-				}, "bg");
+				// 已在线时只在通道完全空闲时发一次极简增量心跳（带 rev），配置没变只回 ~54B。
+				if (!bus.inflight && !bus.queue.length) {
+					var hPayload = { view: "compact", mod: MOD_VERSION };
+					if (bus.settingsRev > 0) hPayload.rev = bus.settingsRev;
+					bus.send("health", hPayload, REQUEST_TIMEOUT, function (res) {
+						if (!quiet && res && res.ok && res.keySet === false) {
+							status.show("通译 缺 API Key（打开 " + settingsUrl() + " 配置）", 8);
+						}
+					}, "bg");
+				}
+				try { $.Schedule(periodicInterval, periodicHealth); } catch (e) {}
 				return;
 			}
-			// 面板通道已经判定失效时，允许重新探测一次直连 API：
-			// 启动早期探测有可能因为引擎还没就绪而失败，不能一次判死。
+			// 断线时按 25s 间隔尝试重连，不拖到 120s。
 			if (channel.mode === "panel" && channel.panelDead) {
 				channel.mode = null;
 				channel.panelDead = false;
 				probeHttpChannel();
 			}
 			healthTick();
-		});
+			try { $.Schedule(RECONNECT_INTERVAL, periodicHealth); } catch (e) {}
+		}
+		try { $.Schedule(firstPeriodicDelay, periodicHealth); } catch (e) {}
 
 		// 三个界面一起扫（互不短路）：聊天窗 / 头顶气泡 / 大厅展开聊天。
 		// 每 0.25 秒一次，但每个界面内部只处理"新增的行"，所以绝大多数 tick 是空转。

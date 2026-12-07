@@ -1023,6 +1023,28 @@ class HttpProtocolTest(_RestoringSettingsTest):
         self.assertTrue(any("Ollama" in x for x in diag_local["issues"]), diag_local["issues"])
         self.assertIn("Ollama", diag_local["backendStatus"])
 
+    def test_compact_health_rev_ping_shrinks_unchanged_heartbeat(self):
+        """配置未变更时 compact 心跳凭 rev 只回极简 ping（<80B），改完设置立刻回全量热同步。"""
+        h1 = self.app.health(compact=True)
+        self.assertTrue(h1["ok"])
+        self.assertIn("displayMode", h1)
+        rev1 = h1["r"]
+        self.assertGreaterEqual(rev1, 1)
+
+        # rev 匹配：极简 ping，不含冗余样式字段
+        h_ping = self.app.health(compact=True, client_rev=rev1)
+        self.assertTrue(h_ping["ok"])
+        self.assertEqual(h_ping["r"], rev1)
+        self.assertNotIn("displayMode", h_ping)
+        self.assertLess(len(json.dumps(h_ping, ensure_ascii=False)), 80)
+
+        # 网页修改设置后 rev 递增，下次携带旧 rev 的心跳收到最新完整提示
+        out = self.app.update_settings({"display_mode": "replace"})
+        self.assertTrue(out["ok"])
+        h_sync = self.app.health(compact=True, client_rev=rev1)
+        self.assertGreater(h_sync["r"], rev1)
+        self.assertEqual(h_sync.get("displayMode"), "replace")
+
 
 if __name__ == "__main__":
     unittest.main()

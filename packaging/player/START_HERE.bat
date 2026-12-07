@@ -35,7 +35,7 @@ exit /b 1
 :exe_ok
 echo.
 echo ============================================================
-echo  Tongyi setup  -  one time only  (v0.4.3)
+echo  Tongyi setup  -  one time only  (v0.4.4)
 echo ============================================================
 echo.
 echo STEP 1  Steam launch option (copied to your clipboard)

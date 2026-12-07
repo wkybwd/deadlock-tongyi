@@ -318,6 +318,7 @@ class BridgeApp:
         self.port_auto_switched: bool = False
         self.last_error: str = ""
         self.last_error_at: float = 0.0
+        self._settings_rev: int = 1
         self._mod_version: str = ""
         self._mod_last_seen: float = 0.0
         # 游戏侧（Panorama JS）没法直接看 console，于是把诊断信息 POST 到 /api/v1/log，
@@ -861,6 +862,7 @@ class BridgeApp:
             getattr(new, f) != getattr(self.settings, f)
             for f in MODEL_FIELDS if hasattr(new, f))
         self.settings = new
+        self._settings_rev += 1
         if model_changed:
             self._rebuild_translator()
         elif is_reset:
@@ -1146,7 +1148,7 @@ class BridgeApp:
         """面向设置页与一键复制诊断的安全汇总（明确展示 API Key 配置状态与异常汇总，绝不包含明文密钥）。"""
         now = time.time()
         seen_ago = round(now - self._mod_last_seen, 1) if self._mod_last_seen else None
-        mod_connected = bool(seen_ago is not None and seen_ago <= 90.0)
+        mod_connected = bool(seen_ago is not None and seen_ago <= 110.0)
         mod_ver = self._mod_version
         version_match = (not mod_ver) or (mod_ver == self.app_version)
         key_ok = is_key_set(self.settings)
@@ -1214,14 +1216,25 @@ class BridgeApp:
             "logFile": str(paths.log_dir() / "launcher.log"),
         }
 
-    def health(self, compact: bool = False, mod_version: str = "") -> dict[str, Any]:
+    def health(self, compact: bool = False, mod_version: str = "",
+               client_rev: int = 0) -> dict[str, Any]:
         if mod_version:
             self.record_mod_heartbeat(mod_version)
-        # compact=True 专供游戏内图片通道周期心跳：只保留状态灯与渲染热同步必需字段，
-        # 把单次心跳的 PNG 请求量砍掉一半以上，同时保持 /api/v1/health 常规完整结构不变。
+        # compact=True 专供游戏内图片通道周期心跳：
+        #   · 当游戏端上报的 client_rev 与当前 _settings_rev 一致时，只回 ~42B 极简 ping，
+        #     把空闲期每轮心跳的 PNG 数量从 ~250 张砍到 ~54 张（降幅 80%），减少主线程纹理上传；
+        #   · 首次心跳（rev=0）或网页改过配置（rev 递增）时回完整 compact 渲染提示完成热同步。
         if compact:
+            if client_rev > 0 and client_rev == self._settings_rev:
+                return {
+                    "ok": True,
+                    "r": self._settings_rev,
+                    "keySet": is_key_set(self.settings),
+                    "bv": self.app_version,
+                }
             return {
                 "ok": True,
+                "r": self._settings_rev,
                 "bv": self.app_version,
                 "provider": self.settings.provider,
                 "keySet": is_key_set(self.settings),
@@ -1787,7 +1800,15 @@ def _api_result(app: BridgeApp, path: str, query: dict[str, list[str]], body: An
                 mod_ver = (query.get("mod") or [""])[0]
             if mod_ver and hasattr(app, "record_mod_heartbeat"):
                 app.record_mod_heartbeat(mod_ver)
+            client_rev = 0
+            if isinstance(payload, dict) and payload.get("rev"):
+                try:
+                    client_rev = int(payload.get("rev") or 0)
+                except (TypeError, ValueError):
+                    client_rev = 0
             if want_compact:
+                if client_rev > 0 and isinstance(app, BridgeApp):
+                    return app.health(compact=True, client_rev=client_rev), 200
                 return app.health(compact=True), 200
             return app.health(), 200
         if path == "/api/v1/diagnostics":

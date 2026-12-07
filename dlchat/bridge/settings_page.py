@@ -702,16 +702,10 @@ PAGE = r"""<!DOCTYPE html>
   .live-left{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--text-secondary)}
   .live-pulse{
     width:8px;height:8px;border-radius:50%;background:var(--jade);
-    box-shadow:0 0 0 0 rgba(90,200,168,.65);
-    animation:livePulse 2.2s infinite;
+    box-shadow:0 0 8px rgba(90,200,168,.55);
   }
-  .live-pulse.paused{background:var(--warn);animation:none;box-shadow:none}
-  .live-pulse.offline{background:var(--bad);animation:none;box-shadow:none}
-  @keyframes livePulse{
-    0%{box-shadow:0 0 0 0 rgba(90,200,168,.65)}
-    70%{box-shadow:0 0 0 7px rgba(90,200,168,0)}
-    100%{box-shadow:0 0 0 0 rgba(90,200,168,0)}
-  }
+  .live-pulse.paused{background:var(--warn);box-shadow:none}
+  .live-pulse.offline{background:var(--bad);box-shadow:none}
 
   /* KPI Grid */
   .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
@@ -1387,7 +1381,7 @@ PAGE = r"""<!DOCTYPE html>
         <div class="live-bar">
           <div class="live-left">
             <span id="diag_live_pulse" class="live-pulse"></span>
-            <span id="diag_live_label">LIVE · 每 2.5 秒实时更新遥测（不影响未保存的表单修改）</span>
+            <span id="diag_live_label">LIVE · 每 5 秒实时更新遥测（不影响未保存的表单修改）</span>
           </div>
           <div style="display:flex;align-items:center;gap:10px">
             <span id="diag_live_time" class="mono" style="font-size:11.5px;color:var(--text-muted)">--:--:--</span>
@@ -2603,7 +2597,7 @@ PAGE = r"""<!DOCTYPE html>
     state.liveEnabled = !state.liveEnabled;
     this.textContent = state.liveEnabled ? "暂停实时" : "恢复实时";
     $("diag_live_label").textContent = state.liveEnabled
-      ? "LIVE · 每 2.5 秒实时更新遥测（不影响未保存的表单修改）"
+      ? "LIVE · 每 5 秒实时更新遥测（不影响未保存的表单修改）"
       : "已暂停自动刷新 · 点击右侧恢复实时监控";
     $("diag_live_pulse").className = "live-pulse" + (state.liveEnabled ? "" : " paused");
     if (state.liveEnabled) pollTelemetry();
@@ -2681,7 +2675,13 @@ PAGE = r"""<!DOCTYPE html>
   });
 
   reload();
-  setInterval(pollTelemetry, 2500);
+  var telemetryTick = 0;
+  setInterval(function () {
+    telemetryTick += 1;
+    // 仅在「状态与诊断」页保持 5s 刷新，其余标签 10s 刷新，降低副屏浏览器后台开销
+    if (state.activeTab !== "system" && (telemetryTick % 2) === 1) return;
+    pollTelemetry();
+  }, 5000);
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && state.liveEnabled) pollTelemetry();
   });
