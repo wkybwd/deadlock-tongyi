@@ -924,6 +924,99 @@ class HttpProtocolTest(_RestoringSettingsTest):
         self.assertEqual(r_same.get("skipped"), "already_target_language")
         self.assertEqual(r_same["translation"], "push yellow lane now")
 
+    def test_translate_batch_runs_concurrently_and_compacts(self):
+        """/api/v1/translate_batch 并发执行多条翻译，且 compact 模式剥离 _ui_hints。"""
+        import asyncio
+        import time
+
+        class _SlowAsyncTranslator(_StubTranslator):
+            async def translate_full(self, text, direction, source_lang="en"):
+                await asyncio.sleep(0.15)
+                return f"译:{text}"
+
+        self.app.translator = _SlowAsyncTranslator()
+        t0 = time.perf_counter()
+        status, data = self._post("/api/v1/translate_batch", {
+            "texts": ["alpha one", "beta two", "gamma three"],
+            "sourceLanguage": "auto",
+            "targetLanguage": "incoming",
+            "compact": True,
+        })
+        elapsed = time.perf_counter() - t0
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        self.assertEqual(len(data["results"]), 3)
+        self.assertEqual([r["translation"] for r in data["results"]],
+                         ["译:alpha one", "译:beta two", "译:gamma three"])
+        # 3 条各 sleep 0.15s，并发必须显著低于串行的 0.45s
+        self.assertLess(elapsed, 0.38, f"批量翻译疑似未并发（耗时 {elapsed:.3f}s）")
+        for r in data["results"]:
+            self.assertNotIn("displayMode", r)
+            self.assertNotIn("separator", r)
+
+    def test_compact_translate_relaxes_length_budget(self):
+        """compact 图片通道放宽长句截断（85 字不截断，130 字截断），旧通道保持 64 字上限。"""
+        long85 = "中路团战赢了之后先推二塔然后顺手把大怪和魂瓮一起拿掉不要各自回家浪费节奏" * 2 + "快集合推进"
+        self.assertGreater(len(long85), 70)
+        self.assertLess(len(long85), 105)
+
+        class _FixedTranslator(_StubTranslator):
+            def __init__(self, out):
+                self.out = out
+
+            async def translate_full(self, text, direction, source_lang="en"):
+                return self.out
+
+        self.app.translator = _FixedTranslator(long85)
+        r_legacy = self.app.translate("long tactical call 1", "en", "zh-Hans", relaxed_budget=False)
+        self.assertTrue(r_legacy["ok"])
+        self.assertTrue(r_legacy.get("truncated"))
+        self.assertLessEqual(len(r_legacy["translation"]), 64)
+
+        r_compact = self.app.translate("long tactical call 2", "en", "zh-Hans", relaxed_budget=True)
+        self.assertTrue(r_compact["ok"])
+        self.assertFalse(r_compact.get("truncated"))
+        self.assertEqual(r_compact["translation"], long85)
+
+    def test_diagnostics_reports_key_status_without_secret_and_tracks_mod_version(self):
+        """诊断接口必须显式汇报 API Key 状态、端口和 Mod 版本对齐，且绝不泄露明文密钥。"""
+        self.app.update_settings({"provider": "deepseek", "clear_api_key": True})
+        status, d0 = self._get("/api/v1/diagnostics")
+        self.assertEqual(status, 200)
+        diag0 = json.loads(d0)
+        self.assertFalse(diag0["keySet"])
+        self.assertEqual(diag0["keyStatus"], "未配置")
+        self.assertIn("API Key 未配置", diag0["issues"])
+        self.assertTrue(any("尚未连接" in x for x in diag0["issues"]), diag0["issues"])
+
+        secret = "sk-supersecretvalue987654321"
+        self.app.update_settings({"provider": "deepseek", "api_key": secret, "receive_enabled": False})
+        self.app.health(compact=True, mod_version="tongyi-mod/0.4.1")
+        status1, d1 = self._get("/api/v1/diagnostics")
+        self.assertEqual(status1, 200)
+        self.assertNotIn(secret, d1)
+        self.assertNotIn("supersecret", d1)
+        diag1 = json.loads(d1)
+        self.assertTrue(diag1["keySet"])
+        self.assertTrue(diag1["keyStatus"].startswith("已配置"), diag1["keyStatus"])
+        self.assertEqual(diag1["modVersion"], "0.4.1")
+        self.assertTrue(diag1["modConnected"])
+        self.assertFalse(diag1["versionMatch"])
+        self.assertTrue(any("版本不一致" in x for x in diag1["issues"]), diag1["issues"])
+        self.assertIn("接收翻译开关已关闭", diag1["issues"])
+
+        self.app.update_settings({"receive_enabled": True, "send_enabled": True})
+        self.app.health(compact=True, mod_version=self.app.app_version)
+        diag2 = self.app.diagnostics_view()
+        self.assertTrue(diag2["versionMatch"])
+        self.assertEqual(diag2["issues"], [])
+
+        # 本地模式若 Ollama 不可达，问题汇总必须明确写出
+        self.app.settings = AppSettings(provider="local", model="qwen", receive_enabled=True, send_enabled=True)
+        diag_local = self.app.diagnostics_view(backend={"reachable": False})
+        self.assertTrue(any("Ollama" in x for x in diag_local["issues"]), diag_local["issues"])
+        self.assertIn("Ollama", diag_local["backendStatus"])
+
 
 if __name__ == "__main__":
     unittest.main()

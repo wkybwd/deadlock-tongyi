@@ -157,6 +157,21 @@ PAGE = r"""<!DOCTYPE html>
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     font-family:var(--font-mono);
   }
+  .bridge-mod{
+    margin-top:6px;padding-top:6px;border-top:1px dashed var(--border-subtle);
+    font-size:11px;color:var(--text-muted);
+    display:flex;align-items:center;justify-content:space-between;gap:6px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .bridge-mod.ok{color:var(--jade)}
+  .bridge-mod.warn{color:var(--warn);font-weight:500}
+  .mismatch-banner{
+    margin:12px 26px 0;padding:10px 14px;border-radius:var(--radius-md);
+    background:var(--warn-soft);border:1px solid rgba(229,174,99,.45);
+    color:var(--warn);font-size:12.5px;line-height:1.5;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    flex-shrink:0;
+  }
   .icon-btn{
     width:26px;height:26px;padding:0;border-radius:7px;
     display:inline-flex;align-items:center;justify-content:center;
@@ -790,7 +805,7 @@ PAGE = r"""<!DOCTYPE html>
     <div class="brand-box">
       <div class="emblem">译</div>
       <div class="brand-meta">
-        <div class="brand-name">通译 <span class="brand-ver">WORKBENCH</span></div>
+        <div class="brand-name">通译 <span id="brand_ver" class="brand-ver">WORKBENCH</span></div>
         <div class="brand-sub">Deadlock 全球多语聊天翻译</div>
       </div>
     </div>
@@ -806,6 +821,7 @@ PAGE = r"""<!DOCTYPE html>
         </button>
       </div>
       <div id="bridge_active" class="bridge-detail">等待翻译桥响应…</div>
+      <div id="bridge_mod" class="bridge-mod">等待游戏端连接</div>
     </div>
 
     <nav class="nav-scroll" role="tablist" aria-label="设置分类">
@@ -877,6 +893,11 @@ PAGE = r"""<!DOCTYPE html>
         </button>
       </div>
     </header>
+
+    <div id="ver_mismatch_banner" class="mismatch-banner hidden" role="alert">
+      <span id="ver_mismatch_text">检测到游戏端 Mod 与翻译桥版本不一致，请同时更新 VPK 与启动器目录。</span>
+      <button type="button" class="btn sm ghost" data-jump="system">查看诊断</button>
+    </div>
 
     <div class="content-scroll">
       <!-- ==================== TAB 1: MODEL & ENGINE ==================== -->
@@ -1399,10 +1420,19 @@ PAGE = r"""<!DOCTYPE html>
 
         <div class="section-block">
           <div class="section-head">
-            <div class="section-title">运行环境与路径详情</div>
-            <div class="section-sub">翻译桥实时遥测</div>
+            <div>
+              <div class="section-title">运行环境与路径详情</div>
+              <div class="section-sub">翻译桥实时遥测 · 一键复制诊断信息用于反馈排错（绝不含 API Key 明文）</div>
+            </div>
+            <button type="button" id="btn_copy_diag" class="btn sm primary">复制诊断信息</button>
           </div>
           <div class="panel">
+            <div class="kv-row"><span class="kv-k">问题自检</span><div class="kv-v"><span id="s_issues">-</span></div></div>
+            <div class="kv-row"><span class="kv-k">版本对齐</span><div class="kv-v"><span id="s_version">-</span></div></div>
+            <div class="kv-row"><span class="kv-k">监听端口</span><div class="kv-v"><span id="s_port" class="mono">-</span></div></div>
+            <div class="kv-row"><span class="kv-k">API Key 状态</span><div class="kv-v"><span id="s_diag_key">-</span></div></div>
+            <div class="kv-row"><span class="kv-k">网络与代理</span><div class="kv-v"><span id="s_net">-</span></div></div>
+            <div class="kv-row"><span class="kv-k">最近一次报错</span><div class="kv-v"><span id="s_last_err">-</span></div></div>
             <div class="kv-row"><span class="kv-k">当前翻译来源</span><div class="kv-v"><span id="s_provider">-</span></div></div>
             <div class="kv-row"><span class="kv-k">当前生效模型</span><div class="kv-v"><span id="s_model" class="mono">-</span></div></div>
             <div class="kv-row"><span class="kv-k">发送消息格式</span><div class="kv-v"><span id="s_format">-</span></div></div>
@@ -1419,6 +1449,13 @@ PAGE = r"""<!DOCTYPE html>
               <div class="kv-v">
                 <span id="s_cfg" class="mono">-</span>
                 <button type="button" class="btn sm ghost" data-copy="s_cfg">复制</button>
+              </div>
+            </div>
+            <div class="kv-row">
+              <span class="kv-k">启动器日志</span>
+              <div class="kv-v">
+                <span id="s_log" class="mono">-</span>
+                <button type="button" class="btn sm ghost" data-copy="s_log">复制</button>
               </div>
             </div>
           </div>
@@ -1970,14 +2007,99 @@ PAGE = r"""<!DOCTYPE html>
     return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
   }
 
+  function buildDiagnosticsText(data) {
+    var d = (data && data.diagnostics) || {};
+    var res = (data && data.resource) || {};
+    var stats = d.stats || res.stats || {};
+    var lat = d.latencyMs || res.latencyMs || {};
+    var reqs = stats.requests || 0;
+    var hits = stats.cache_hits || 0;
+    var errs = stats.errors || 0;
+    var hitPct = reqs ? Math.round(hits * 100 / reqs) : 0;
+    var bridgeVer = d.bridgeVersion || "-";
+    var modLine = "未检测到游戏端连接";
+    if (d.modVersion) {
+      modLine = (d.modConnected ? "已连接" : "最近连接过")
+        + " (v" + d.modVersion + (d.versionMatch === false ? " · 版本不一致" : " · 版本一致") + ")";
+    }
+    var portLine = String(d.port || (location.port || 8791));
+    if (d.portAutoSwitched && d.configuredPort) {
+      portLine += " (原 " + d.configuredPort + " 被占用，已自动切换)";
+    }
+    var keyLine = d.keyStatus || (data && data.provider === "local" ? "无需密钥（本地 Ollama）"
+      : (data && data.keySet ? "已配置" : "未配置"));
+    var rm = LANG_META[(data && data.receive_target_lang) || "zh"] || LANG_META.zh;
+    var sm = LANG_META[(data && data.send_target_lang) || "en"] || LANG_META.en;
+    var issues = Array.isArray(d.issues) ? d.issues : [];
+    var issueSummary = issues.length ? issues.join("；") : "无（当前状态正常）";
+    var isLocal = data && data.provider === "local";
+    var be = (data && data.backend) || {};
+    var backendLine = d.backendStatus || (isLocal
+      ? (be.modelLoaded ? (be.processor || (be.vramPercent + "% GPU")) : (be.reachable === false ? "Ollama 未启动或无法连接" : "尚未载入显存"))
+      : "云端（不占本机显存）");
+    var lines = [
+      "=== 通译（Tongyi）诊断信息 ===",
+      "发现的问题: " + issueSummary,
+      "桥版本: v" + bridgeVer,
+      "游戏端 Mod: " + modLine,
+      "监听端口: " + portLine,
+      "翻译来源: " + ((data && data.providerLabel) || (data && data.provider) || "-")
+        + " (" + ((data && data.provider) || "-") + ")",
+      "当前模型: " + ((data && data.model) || "-"),
+      "API Key 状态: " + keyLine,
+      "本地显存/Ollama: " + backendLine,
+      "DeepSeek 直连: " + (d.directDeepseek === false ? "关闭（跟随系统代理）" : "开启（绕过系统代理）"),
+      "系统代理: " + (d.systemProxy || "未检测到"),
+      "收/发设置: 收→" + rm.name + "(" + (data && data.receive_enabled === false ? "关" : "开") + ")"
+        + " · 发→" + sm.name + "(" + (data && data.send_enabled === false ? "关" : "开") + ")"
+        + " · 上下文 " + (data ? data.context_rounds : 1) + " 轮",
+      "统计与延迟: 请求 " + reqs + " / 缓存命中 " + hits + " (" + hitPct + "%) / 失败 " + errs
+        + " | 收 " + (lat["en->zh"] ? (lat["en->zh"] + " ms") : "-")
+        + " · 发 " + (lat["zh->en"] ? (lat["zh->en"] + " ms") : "-"),
+      "最近报错: " + (d.lastError || "无"),
+      "用户配置: " + (d.settingsFile || res.settingsFile || "-"),
+      "启动器日志: " + (d.logFile || "-")
+    ];
+    return lines.join("\n");
+  }
+
   // 实时遥测更新：只刷新在线状态、延迟、缓存、术语库与运行环境，绝不覆盖用户未保存的表单编辑
   function applyTelemetry(data) {
     if (!data) return;
+    state.lastServerData = data;
+    var diag = data.diagnostics || {};
+    if (diag.bridgeVersion) {
+      $("brand_ver").textContent = "v" + diag.bridgeVersion;
+    }
     $("bridge_dot").className = "sdot ok";
     $("bridge_pill").textContent = "翻译桥在线";
     var activeProv = data.provider === "local" ? "local" : "deepseek";
     $("bridge_active").textContent = (PROV_SHORT[activeProv] || data.providerLabel || activeProv)
       + " · " + (data.model || "未设模型");
+
+    var modEl = $("bridge_mod");
+    var banner = $("ver_mismatch_banner");
+    if (diag.modVersion && diag.versionMatch === false) {
+      modEl.textContent = "Mod v" + diag.modVersion + " ≠ 桥 v" + diag.bridgeVersion;
+      modEl.className = "bridge-mod warn";
+      $("ver_mismatch_text").textContent =
+        "检测到版本不一致：游戏内 Mod 为 v" + diag.modVersion
+        + "，当前翻译桥为 v" + diag.bridgeVersion
+        + "。请同时更新安装包里的 tongyi-pak01_dir.vpk 与 tongyi_launch 目录。";
+      banner.classList.remove("hidden");
+    } else if (diag.modConnected) {
+      modEl.textContent = "游戏端已连 · Mod v" + (diag.modVersion || "?");
+      modEl.className = "bridge-mod ok";
+      banner.classList.add("hidden");
+    } else if (diag.modVersion) {
+      modEl.textContent = "游戏端离线 · 上次 Mod v" + diag.modVersion;
+      modEl.className = "bridge-mod";
+      banner.classList.add("hidden");
+    } else {
+      modEl.textContent = "等待游戏端连接";
+      modEl.className = "bridge-mod";
+      banner.classList.add("hidden");
+    }
 
     var res = data.resource || {};
     var stats = res.stats || {};
@@ -2008,6 +2130,40 @@ PAGE = r"""<!DOCTYPE html>
     }
 
     var isLocal = data.provider === "local";
+    var issuesEl = $("s_issues");
+    var diagIssues = Array.isArray(diag.issues) ? diag.issues : [];
+    if (!diagIssues.length) {
+      issuesEl.innerHTML = '<span class="pill ok">未发现异常</span>';
+    } else {
+      issuesEl.innerHTML = '<span style="color:var(--warn)">' + escHtml(diagIssues.join("；")) + "</span>";
+    }
+    var verEl = $("s_version");
+    if (diag.modVersion && diag.versionMatch === false) {
+      verEl.innerHTML = '<span class="pill warn">桥 v' + escHtml(diag.bridgeVersion)
+        + ' ≠ Mod v' + escHtml(diag.modVersion) + '（请同步更新）</span>';
+    } else if (diag.modConnected) {
+      verEl.innerHTML = '<span class="pill ok">桥 v' + escHtml(diag.bridgeVersion || "-")
+        + ' · Mod v' + escHtml(diag.modVersion || "-") + '（一致）</span>';
+    } else {
+      verEl.textContent = "桥 v" + (diag.bridgeVersion || "-") + " · 等待游戏端连接";
+    }
+    var portNum = diag.port || location.port || "8791";
+    $("s_port").textContent = diag.portAutoSwitched
+      ? (portNum + "（原 " + diag.configuredPort + " 被占用，已自动切换）")
+      : String(portNum);
+    var dkEl = $("s_diag_key");
+    var keyStatus = diag.keyStatus || (isLocal ? "无需密钥（本地 Ollama）" : (data.keySet ? "已配置" : "未配置"));
+    dkEl.innerHTML = '<span class="pill ' + (isLocal || data.keySet ? "ok" : "bad") + '">'
+      + escHtml(keyStatus) + "</span>";
+    $("s_net").textContent = (isLocal ? "本机回环" : (diag.directDeepseek === false ? "跟随系统代理" : "DeepSeek 直连已开"))
+      + " · 系统代理：" + (diag.systemProxy || "未检测到");
+    var errEl = $("s_last_err");
+    if (diag.lastError) {
+      errEl.innerHTML = '<span style="color:var(--warn)">' + escHtml(diag.lastError) + "</span>";
+    } else {
+      errEl.textContent = "无";
+    }
+
     $("s_provider").textContent = (data.providerLabel || data.provider || "-") + " (" + (data.provider || "-") + ")";
     $("s_model").textContent = data.model || "-";
     var sepStr = SEP_TEXT[data.separator] || " ｜ ";
@@ -2024,6 +2180,7 @@ PAGE = r"""<!DOCTYPE html>
       : "云端（不占本机显存）";
     $("s_file").textContent = res.settingsFile || "-";
     $("s_cfg").textContent = res.configFile || "-";
+    $("s_log").textContent = diag.logFile || "-";
 
     $("diag_live_time").textContent = formatClock(new Date());
     $("diag_live_pulse").className = "live-pulse" + (state.liveEnabled ? "" : " paused");
@@ -2081,7 +2238,7 @@ PAGE = r"""<!DOCTYPE html>
     return api("/api/v1/settings").then(fill).catch(function (e) {
       $("bridge_dot").className = "sdot bad";
       $("bridge_pill").textContent = "翻译桥离线";
-      $("bridge_active").textContent = "无法连接 localhost:8791";
+      $("bridge_active").textContent = "无法连接 " + (location.host || "localhost:8791");
       $("diag_live_pulse").className = "live-pulse offline";
       toast("连不上翻译桥：" + e);
     });
@@ -2095,7 +2252,7 @@ PAGE = r"""<!DOCTYPE html>
     }).catch(function () {
       $("bridge_dot").className = "sdot bad";
       $("bridge_pill").textContent = "翻译桥离线";
-      $("bridge_active").textContent = "无法连接 localhost:8791";
+      $("bridge_active").textContent = "无法连接 " + (location.host || "localhost:8791");
       $("diag_live_pulse").className = "live-pulse offline";
     });
   }
@@ -2462,6 +2619,18 @@ PAGE = r"""<!DOCTYPE html>
     }
   };
 
+  $("btn_copy_diag").onclick = function () {
+    api("/api/v1/settings").then(function (data) {
+      applyTelemetry(data);
+      copyText(buildDiagnosticsText(data), "诊断信息（不含密钥明文）");
+    }).catch(function () {
+      if (state.lastServerData) {
+        copyText(buildDiagnosticsText(state.lastServerData), "诊断信息（不含密钥明文）");
+      } else {
+        toast("无法获取最新诊断信息：翻译桥未响应");
+      }
+    });
+  };
   document.querySelectorAll("[data-copy]").forEach(function (btn) {
     btn.onclick = function () {
       var target = $(btn.dataset.copy);

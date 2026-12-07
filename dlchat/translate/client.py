@@ -246,6 +246,95 @@ class ChatTranslator:
             if attempt < self.cfg.max_retries:
                 await asyncio.sleep(0.4 * (attempt + 1))
 
+    async def translate_one(self, text: str, direction: str,
+                            source_lang: str = "en") -> tuple[str, str]:
+        """并发安全的单条翻译，返回 (译文, 错误详情)。
+
+        所有中间状态都放在局部变量中，供 /api/v1/translate_batch 在同一事件循环内
+        通过 asyncio.gather() 并发执行，不会相互踩踏 self.last_clean / self.last_error。
+        """
+        text = (text or "").strip()
+        if not text:
+            return "", ""
+
+        exact = self._exact(text, direction)
+        if exact is not None:
+            return exact, ""
+
+        prepared, stash, locked = self._prepare(text, direction, source_lang)
+        if (target_of(direction) == "zh"
+                and (source_lang or "en").lower().startswith("en")
+                and not _LATIN_RE.search(prepared)):
+            done = re.sub(r"\s{2,}", " ", self.glossary.restore(prepared, stash)).strip()
+            if done:
+                logger.debug("整句由词典直译: %r -> %r", text, done)
+                return done, ""
+
+        terms = self._hints_for(prepared, direction, locked)
+        messages = build_messages(
+            prepared, direction, terms,
+            keep_all=self.glossary.keep,
+            history=self._history_for(direction),
+            extra=self.cfg.system_extra,
+            locked=locked,
+            source_lang=source_lang,
+        )
+
+        err_detail = ""
+        for attempt in range(self.cfg.max_retries + 1):
+            raw = ""
+            err_detail = ""
+            try:
+                await self._rate_limit()
+                stream = await self._client.chat.completions.create(
+                    model=self.cfg.model,
+                    messages=messages,
+                    temperature=self.cfg.temperature,
+                    top_p=self.cfg.top_p,
+                    max_tokens=self.cfg.max_tokens,
+                    stream=True,
+                    extra_body=self._extra_body(),
+                )
+                async for chunk in stream:
+                    if not chunk.choices:
+                        continue
+                    delta = chunk.choices[0].delta
+                    piece = getattr(delta, "content", None)
+                    if piece:
+                        raw += piece
+            except Exception as e:  # noqa: BLE001
+                err_detail = describe_error(e)
+                self.last_error = err_detail
+                logger.warning("翻译失败(第 %d 次): %s", attempt + 1, err_detail)
+                if getattr(e, "status_code", None) in (400, 401, 402, 403):
+                    return "", err_detail
+                if "timeout" in type(e).__name__.lower() or "timed out" in str(e).lower():
+                    return "", err_detail
+                if attempt < self.cfg.max_retries:
+                    await asyncio.sleep(0.4 * (attempt + 1))
+                    continue
+                return "", err_detail
+
+            cleaned = self._postprocess(raw, stash, direction, text,
+                                        source_lang=source_lang)
+            if cleaned:
+                self._remember(direction, text, cleaned)
+                self.last_clean = cleaned
+                return cleaned, ""
+            logger.warning("空译文(第 %d 次): %r", attempt + 1, text)
+            if attempt < self.cfg.max_retries:
+                await asyncio.sleep(0.4 * (attempt + 1))
+
+        if not err_detail and is_deepseek_url(self.cfg.base_url):
+            if getattr(self.cfg, "thinking", "auto") != "off":
+                err_detail = ("模型只输出了思考过程，没有译文："
+                              "把 config.yaml 的 translate.thinking 设成 off")
+            else:
+                err_detail = "模型返回空译文（换一个模型试试）"
+        if err_detail:
+            self.last_error = err_detail
+        return "", err_detail
+
     async def translate_full(self, text: str, direction: str,
                              source_lang: str = "en") -> str:
         """非流式便捷接口，返回清洗后的最终译文。"""

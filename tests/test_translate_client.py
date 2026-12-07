@@ -426,6 +426,72 @@ class ErrorMessageTest(unittest.TestCase):
         self.assertIn("boom", describe_error(RuntimeError("boom")))
 
 
+class ConcurrentTranslateOneTest(unittest.TestCase):
+    """translate_one 必须支持同一 ChatTranslator 实例并发调用而不串译文。"""
+
+    def test_translate_one_is_concurrent_safe(self):
+        import asyncio
+        from dlchat.chat.glossary import Glossary
+
+        g = Glossary()
+
+        async def _run():
+            class _StaggeredClient:
+                class _Completions:
+                    async def create(self, **kwargs):
+                        user_msg = kwargs["messages"][-1]["content"]
+                        # 让先到的更晚返回，专门暴露共享状态覆盖 bug
+                        if "FIRST" in user_msg:
+                            await asyncio.sleep(0.12)
+                            out = "第一句译文"
+                        elif "SECOND" in user_msg:
+                            await asyncio.sleep(0.06)
+                            out = "第二句译文"
+                        else:
+                            await asyncio.sleep(0.01)
+                            out = "第三句译文"
+
+                        async def _gen():
+                            class _D:
+                                content = out
+
+                            class _C:
+                                delta = _D()
+
+                            class _Chunk:
+                                choices = [_C()]
+
+                            yield _Chunk()
+
+                        return _gen()
+
+                class _Chat:
+                    completions = None
+
+                def __init__(self):
+                    self.chat = self._Chat()
+                    self.chat.completions = self._Completions()
+
+                async def close(self):
+                    pass
+
+            cfg = TranslateSection(base_url="https://api.deepseek.com/v1",
+                                   api_key="sk-test", model="deepseek-flash")
+            tr = ChatTranslator(cfg, g, data_only=False)
+            await tr.close()
+            tr._client = _StaggeredClient()  # noqa: SLF001
+            res = await asyncio.gather(
+                tr.translate_one("hello FIRST message", "en->zh"),
+                tr.translate_one("hello SECOND message", "en->zh"),
+                tr.translate_one("hello THIRD message", "en->zh"),
+            )
+            return res
+
+        outcomes = asyncio.run(_run())
+        self.assertEqual([t for t, _ in outcomes], ["第一句译文", "第二句译文", "第三句译文"])
+        self.assertEqual([e for _, e in outcomes], ["", "", ""])
+
+
 class _MockClient:
     """只实现 ChatTranslator 用到的那一小块：chat.completions.create。"""
 

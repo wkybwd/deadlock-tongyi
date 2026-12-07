@@ -23,6 +23,8 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
+import json
 import logging
 import os
 import subprocess
@@ -31,11 +33,13 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import webbrowser
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import paths, single_instance
+from .bridge.server import FALLBACK_PORTS
 
 logger = logging.getLogger("dlchat.launcher")
 
@@ -43,6 +47,7 @@ LAUNCHER_MUTEX = "Global\\deadlock-tongyi-launcher"
 GAME_EXE = "deadlock.exe"
 # 桥被别人（手动 run_bridge 或前一次启动器）占着时要等多久
 BRIDGE_WAIT_S = 25.0
+FIRST_SETUP_MARKER = ".first_setup_opened"
 
 
 def setup_logging(level: int = logging.INFO) -> Path:
@@ -73,14 +78,104 @@ def bridge_port(cfg: Any) -> int:
         return 8791
 
 
+def _no_proxy_opener() -> urllib.request.OpenerDirector:
+    """探测本机回环端口时显式绕过系统代理，防止 Clash/v2rayN 误劫持 127.0.0.1。"""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def is_tongyi_bridge(port: int, timeout: float = 1.5) -> bool:
+    """判断端口上是不是一个活着的**通译**翻译桥（避免把占用同端口的无关服务当成通译）。"""
+    url = f"http://127.0.0.1:{port}/api/v1/health"
+    try:
+        with _no_proxy_opener().open(url, timeout=timeout) as resp:
+            if resp.status != 200:
+                return False
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if not isinstance(data, dict) or data.get("ok") is not True:
+                return False
+            name = str(data.get("name") or "").lower()
+            return ("tongyi" in name) or ("bridgeVersion" in data) or ("provider" in data)
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
 def health_ok(port: int, timeout: float = 1.5) -> bool:
     """端口上有没有一个活着的桥（用它的 /api/v1/health）。"""
     url = f"http://127.0.0.1:{port}/api/v1/health"
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp:
+        with _no_proxy_opener().open(url, timeout=timeout) as resp:
             return resp.status == 200
     except (urllib.error.URLError, OSError, ValueError):
         return False
+
+
+def candidate_ports(
+    preferred: int,
+    allow_fallback: bool = True,
+    fallback_ports: tuple[int, ...] | None = None,
+) -> list[int]:
+    """生成尝试绑定的端口列表：默认 8791 -> 8792 -> 8793；非默认自定义端口保持原值。"""
+    pool = tuple(fallback_ports) if fallback_ports is not None else FALLBACK_PORTS
+    if not allow_fallback or preferred not in pool:
+        return [preferred]
+    return [preferred, *(p for p in pool if p != preferred)]
+
+
+def show_error_dialog(title: str, message: str) -> None:
+    """无窗口打包版遇到致命启动异常时弹系统提示框（测试/命令行模式下跳过，绝不阻塞）。"""
+    if os.name != "nt" or not paths.is_frozen() or os.environ.get("DLCHAT_NO_DIALOG"):
+        return
+    try:
+        ctypes.windll.user32.MessageBoxW(0, str(message), str(title), 0x10)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def maybe_open_first_setup(
+    app: Any,
+    port: int,
+    marker_dir: Path | None = None,
+    opener: Callable[[str], Any] | None = None,
+) -> bool:
+    """首次启动且云端尚未配置 API Key 时，自动帮玩家打开一次浏览器设置页（只弹一次）。"""
+    if app is None or os.environ.get("DLCHAT_NO_BROWSER"):
+        return False
+    from .settings import is_key_set
+
+    if is_key_set(app.settings):
+        return False
+    base = marker_dir if marker_dir is not None else paths.user_dir()
+    marker = base / FIRST_SETUP_MARKER
+    if marker.exists():
+        return False
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        marker.write_text(f"opened_at={time.strftime('%Y-%m-%d %H:%M:%S')} port={port}\n",
+                          encoding="utf-8")
+    except OSError as e:
+        logger.debug("写入首次配置标记失败（忽略）: %s", e)
+    url = f"http://localhost:{port}/settings"
+    logger.info("首次运行且尚未配置 API Key，自动打开浏览器设置页: %s", url)
+    open_fn = opener or webbrowser.open
+    if opener is not None:
+        try:
+            open_fn(url)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("自动打开设置页失败: %s", e)
+    else:
+        threading.Thread(
+            target=lambda: _safe_open_url(open_fn, url),
+            daemon=True,
+            name="launcher-open-settings",
+        ).start()
+    return True
+
+
+def _safe_open_url(open_fn: Callable[[str], Any], url: str) -> None:
+    try:
+        open_fn(url)
+    except Exception as e:  # noqa: BLE001
+        logger.debug("自动打开设置页失败: %s", e)
 
 
 def wait_for_bridge(port: int, timeout: float) -> bool:
@@ -119,32 +214,68 @@ def game_running() -> list[int]:
     return pids
 
 
-def start_bridge_embedded(cfg: Any, port: int) -> bool:
-    """在本进程内把桥起起来（后台线程）。返回 False = 端口上已经有一个桥了。"""
+def start_bridge_with_fallback(
+    cfg: Any,
+    preferred_port: int,
+    allow_fallback: bool = True,
+    fallback_ports: tuple[int, ...] | None = None,
+) -> tuple[bool, int, Any | None]:
+    """在本进程内启动翻译桥，若默认端口被无关程序占用则自动顺延至备选端口。
+
+    返回 (是否由本进程新启动, 实际生效端口, BridgeApp 或 None)。
+    """
     from .bridge import BridgeApp, BridgeServer
 
-    if health_ok(port):
-        logger.info("端口 %d 上已经有一个桥在跑，直接用它", port)
-        return False
+    ports = candidate_ports(preferred_port, allow_fallback=allow_fallback,
+                            fallback_ports=fallback_ports)
+    for p in ports:
+        if is_tongyi_bridge(p, timeout=0.6):
+            logger.info("端口 %d 上已经有一个通译桥在跑，直接复用", p)
+            return False, p, None
 
     app = BridgeApp(cfg)
+    app.configured_port = preferred_port
     app.start_loop()
-    server = BridgeServer(app, port)
-    server.start()                       # 内部起线程，不会阻塞这里
-    logger.info("桥已在本进程内启动: http://127.0.0.1:%d", port)
 
-    # 预热放到后台：本地 Ollama 首次载模型要 30~40 秒，不能挡着游戏启动。
-    def _warm() -> None:
+    last_err: Exception | None = None
+    for p in ports:
         try:
-            t0 = time.perf_counter()
-            ok = app.warmup()
-            logger.info("预热%s，耗时 %.1fs", "完成" if ok else "跳过/失败",
-                        time.perf_counter() - t0)
-        except Exception as e:  # noqa: BLE001
-            logger.warning("预热异常: %s", e)
+            server = BridgeServer(app, p)
+            server.start()               # 内部起线程，不会阻塞这里
+            app.port = p
+            app.port_auto_switched = (p != preferred_port)
+            if app.port_auto_switched:
+                logger.warning("端口 %d 被其他程序占用，已自动切换至 http://127.0.0.1:%d",
+                               preferred_port, p)
+            else:
+                logger.info("桥已在本进程内启动: http://127.0.0.1:%d", p)
 
-    threading.Thread(target=_warm, daemon=True, name="launcher-warmup").start()
-    return True
+            # 预热放到后台：本地 Ollama 首次载模型要 30~40 秒，不能挡着游戏启动。
+            def _warm() -> None:
+                try:
+                    t0 = time.perf_counter()
+                    ok = app.warmup()
+                    logger.info("预热%s，耗时 %.1fs", "完成" if ok else "跳过/失败",
+                                time.perf_counter() - t0)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("预热异常: %s", e)
+
+            threading.Thread(target=_warm, daemon=True, name="launcher-warmup").start()
+            return True, p, app
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            logger.warning("端口 %d 不可用（%s）%s",
+                           p, e, "，尝试下一个备选端口" if p != ports[-1] else "")
+
+    app.close()
+    port_list = "/".join(str(x) for x in ports)
+    raise RuntimeError(f"端口 {port_list} 均被占用或无法监听：{last_err}")
+
+
+def start_bridge_embedded(cfg: Any, port: int) -> bool:
+    """兼容旧入口：在指定端口内嵌启动桥；返回 False 表示该端口已有通译桥在运行。"""
+    started, _, _ = start_bridge_with_fallback(cfg, port, allow_fallback=False)
+    return started
 
 
 def spawn_game(command: list[str]) -> subprocess.Popen | None:
@@ -389,16 +520,28 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     started_by_us = False
+    bridge_app = None
     if not args.no_bridge:
+        allow_fallback = not bool(args.port)
         try:
-            started_by_us = start_bridge_embedded(cfg, port)
+            started_by_us, port, bridge_app = start_bridge_with_fallback(
+                cfg, port, allow_fallback=allow_fallback
+            )
         except Exception as e:  # noqa: BLE001
-            # 桥起不来也要让游戏能开：玩家至少还能正常玩，日志里有原因
+            # 桥起不来也要让游戏能开：玩家至少还能正常玩，弹窗告知原因和日志路径
             logger.exception("桥启动失败，继续启动游戏: %s", e)
+            show_error_dialog(
+                "通译翻译桥未能启动",
+                f"翻译桥未能启动，本次游戏仍会照常打开（但游戏内会显示红灯未连通）。\n\n"
+                f"原因：{e}\n\n"
+                f"建议：关闭占用 8791~8793 端口的程序后重试。\n"
+                f"日志位置：{log_file}",
+            )
 
         if started_by_us:
             if wait_for_bridge(port, BRIDGE_WAIT_S):
-                logger.info("桥已就绪，开始启动游戏")
+                logger.info("桥已就绪（http://localhost:%d），开始启动游戏", port)
+                maybe_open_first_setup(bridge_app, port)
             else:
                 logger.error("等了 %.0fs 桥还没就绪，照常启动游戏（游戏内会显示未连接）",
                              BRIDGE_WAIT_S)

@@ -23,10 +23,18 @@
 
 	// ---------------------------------------------------------------- 配置
 	var BRIDGE_HOST = "localhost";
-	var BRIDGE_PORT = 8791;
+	var BRIDGE_PORTS = [8791, 8792, 8793];
+	var BRIDGE_PORT = BRIDGE_PORTS[0];
 	var BRIDGE_BASE = "http://" + BRIDGE_HOST + ":" + BRIDGE_PORT;
 	var TITLE_PREFIX = "LCT";          // 与桥页面约定：title = LCT<id><json>
-	var MOD_TAG = "tongyi-mod/1.0.0";
+	var MOD_VERSION = "0.4.3";
+	var MOD_TAG = "tongyi-mod/" + MOD_VERSION;
+	var BATCH_MAX = 4;                 // 团战刷屏合并批量并发上限
+	var BATCH_TEXT_LIMIT = 600;        // 单批原文字符上限（防 URL 过长）
+
+	function settingsUrl() {
+		return "http://localhost:" + BRIDGE_PORT + "/settings";
+	}
 
 	var TITLE_POLL_SECONDS = 0.15;     // title 轮询间隔
 	var REQUEST_TIMEOUT = 30;          // 单请求超时（秒）
@@ -1352,7 +1360,7 @@
 		if (channel.mode === "image") return "P:image M:" + imageChannel.mode + " V:" + (imageChannel.ready ? 1 : 0)
 			+ " U:" + Math.round(imageChannel.unitX * 10) / 10 + "x" + Math.round(imageChannel.unitY * 10) / 10
 			+ (imageChannel.lastProbe ? (" S:" + imageChannel.lastProbe) : "")
-			+ " H:" + imageChannel.baseIndex
+			+ " H:" + imageChannel.baseIndex + " Pt:" + (BRIDGE_PORTS[imageChannel.portIndex] || BRIDGE_PORT)
 			+ " N:" + imageChannel.nonce + " F:" + bus.consecutiveFailures
 			+ (imageChannel.lastError ? (" E:" + imageChannel.lastError) : "");
 		var p = channel.mode === "http"
@@ -1492,14 +1500,15 @@
 	// 免疫任意分辨率（480p ~ 8K、带鱼屏、任意窗口缩放）与取整误差，并自动兼容 localhost / 127.0.0.1。
 	var imageChannel = {
 		host: null, slots: [], probeSlot: null, ready: false, fields: null, mode: "q16",
-		unitX: 16, unitY: 16, calibratedSig: "", baseIndex: 0, lastProbe: "", lastError: "",
+		unitX: 16, unitY: 16, calibratedSig: "", baseIndex: 0, portIndex: 0, lastProbe: "", lastError: "",
 		nonce: 0, layoutGrace: 0.05, cleanSuccesses: 0,
 		session: "i" + (Date.now() % 1679616).toString(36) + Math.floor(Math.random() * 46656).toString(36),
 		crcTable: null,
 
 		baseUrl: function () {
 			var host = this.baseIndex === 1 ? "127.0.0.1" : BRIDGE_HOST;
-			return "http://" + host + ":" + BRIDGE_PORT;
+			var port = BRIDGE_PORTS[this.portIndex] || BRIDGE_PORT;
+			return "http://" + host + ":" + port;
 		},
 
 		scaleSig: function () {
@@ -1748,24 +1757,45 @@
 				var sigNow = self.scaleSig();
 				if (self.ready && sigNow === self.calibratedSig) { after(); return; }
 				self.ready = false;
-				var triedAlt = false;
+				// 正常情况永远先试当前锁定的 (port, host) —— 99.9% 无端口冲突时 0 额外开销；
+				// 只有本端口双主机都失败时才顺延探测备选端口（8791 -> 8792 -> 8793）。
+				var candidates = [];
+				var curP = self.portIndex;
+				var curH = self.baseIndex;
+				candidates.push([curP, curH]);
+				candidates.push([curP, curH === 0 ? 1 : 0]);
+				for (var pi = 0; pi < BRIDGE_PORTS.length; pi++) {
+					if (pi === curP) continue;
+					candidates.push([pi, 0]);
+					candidates.push([pi, 1]);
+				}
+				var candIdx = 0;
 				var pSlot = self.probeSlot || self.slots[0];
 				function attemptProbe() {
+					var pair = candidates[candIdx];
+					var candPortIdx = pair[0];
+					var candHostIdx = pair[1];
+					var host = candHostIdx === 1 ? "127.0.0.1" : BRIDGE_HOST;
+					var port = BRIDGE_PORTS[candPortIdx] || BRIDGE_PORT;
 					var remaining = deadline - nowSeconds();
-					var probeDeadline = (!triedAlt && remaining > 5)
-						? (nowSeconds() + Math.min(4.5, remaining * 0.5))
+					var left = candidates.length - candIdx;
+					var probeDeadline = (candIdx < candidates.length - 1 && remaining > 3)
+						? (nowSeconds() + Math.min(2.5, remaining / left))
 						: deadline;
-					self.load(pSlot, self.baseUrl() + "/ipc/probe.png?fmt=q16", probeDeadline, null, "probe", function (error) {
+					self.load(pSlot, "http://" + host + ":" + port + "/ipc/probe.png?fmt=q16", probeDeadline, null, "probe", function (error) {
 						if (finished) return;
 						if (error) {
-							if (!triedAlt && nowSeconds() + 1 < deadline) {
-								triedAlt = true;
-								self.baseIndex = self.baseIndex === 0 ? 1 : 0;
+							if (candIdx + 1 < candidates.length && nowSeconds() + 1 < deadline) {
+								candIdx += 1;
 								attemptProbe();
 								return;
 							}
 							fail(error); return;
 						}
+						self.portIndex = candPortIdx;
+						self.baseIndex = candHostIdx;
+						BRIDGE_PORT = port;
+						BRIDGE_BASE = "http://" + BRIDGE_HOST + ":" + BRIDGE_PORT;
 						self.lastError = "";
 						self.ready = true; after();
 					});
@@ -1877,8 +1907,8 @@
 						if (finished) return;
 						if (error) {
 							if (attempt < 2 && error === "image_load_failed") { $.Schedule(0.12, function () { start(attempt + 1); }); return; }
-							// 分辨率切换或桥重连时允许下次请求重新自校准
-							if (error === "image_timeout") self.ready = false;
+							// 分辨率切换或桥重连/换端口时允许下次请求重新自校准
+							if (error === "image_timeout" || error === "image_load_failed") self.ready = false;
 							fail(error); return;
 						}
 						readFrame();
@@ -1902,6 +1932,9 @@
 		firstDone: false,
 		keySet: null,
 		backendError: "",
+		bridgeVersion: "",
+		batchSupported: true,
+		deferPumpDepth: 0,
 
 		findPanel: function () {
 			if (isValid(this.panel)) return this.panel;
@@ -1964,7 +1997,7 @@
 			} else {
 				this.queue.push(job);
 			}
-			this.pump();
+			if (this.deferPumpDepth <= 0) this.pump();
 		},
 
 		// 只用来推诊断日志，不关心结果
@@ -1973,19 +2006,95 @@
 			this.send("log", payload, 8, null);
 		},
 
+		isBatchableIncoming: function (job) {
+			return !!(this.batchSupported
+				&& job && job.op === "translate" && job.lane !== "fast"
+				&& job.payload && job.payload.compact === true
+				&& job.payload.targetLanguage === "incoming"
+				&& typeof job.payload.text === "string"
+				&& job.payload.text.length > 0 && job.payload.text.length <= 240);
+		},
+
+		takeNextJob: function (allowBatch) {
+			if (!allowBatch || !this.isBatchableIncoming(this.queue[0])) {
+				return this.queue.shift();
+			}
+			var grouped = [];
+			var keep = [];
+			var totalChars = 0;
+			var stopped = false;
+			for (var i = 0; i < this.queue.length; i++) {
+				var item = this.queue[i];
+				if (!stopped && grouped.length < BATCH_MAX && this.isBatchableIncoming(item)
+					&& totalChars + item.payload.text.length <= BATCH_TEXT_LIMIT) {
+					grouped.push(item);
+					totalChars += item.payload.text.length;
+				} else {
+					if (item && item.lane === "fast") stopped = true;
+					keep.push(item);
+				}
+			}
+			if (grouped.length < 2) {
+				return this.queue.shift();
+			}
+			this.queue = keep;
+			var self = this;
+			var texts = [];
+			var maxTimeout = REQUEST_TIMEOUT;
+			for (var k = 0; k < grouped.length; k++) {
+				texts.push(grouped[k].payload.text);
+				if ((grouped[k].timeout || REQUEST_TIMEOUT) > maxTimeout) {
+					maxTimeout = grouped[k].timeout;
+				}
+			}
+			return {
+				op: "translate_batch",
+				payload: {
+					texts: texts,
+					sourceLanguage: "auto",
+					targetLanguage: "incoming",
+					compact: true
+				},
+				timeout: maxTimeout,
+				lane: "bg",
+				grouped: grouped,
+				cb: function (res) {
+					// 兼容旧版桥（尚未支持 translate_batch）：自动降级为单条 translate 重排
+					var e = String((res && res.error) || "");
+					if (res && !res.ok && (e === "ipc_bad_op" || e === "not_found"
+						|| (e === "image_load_failed" && !self.bridgeVersion))) {
+						self.batchSupported = false;
+						for (var r = grouped.length - 1; r >= 0; r--) {
+							self.queue.unshift(grouped[r]);
+						}
+						return;
+					}
+					var items = (res && res.ok && res.results && typeof res.results.length === "number")
+						? res.results : null;
+					for (var m = 0; m < grouped.length; m++) {
+						var oneRes = items ? (items[m] || { ok: false, error: "batch_missing_item" }) : res;
+						if (grouped[m].cb) {
+							try { grouped[m].cb(oneRes); }
+							catch (e) {
+								try { $.Msg("[dlchat] batch callback failed: " + e + "\n"); } catch (e2) {}
+							}
+						}
+					}
+				}
+			};
+		},
+
 		pump: function () {
 			if (this.inflight || !this.queue.length) return;
-			var job = this.queue[0];
 			if (probeHttpChannel()) {
-				this.queue.shift();
-				this.sendViaHttp(job);
+				this.sendViaHttp(this.takeNextJob(true));
 				return;
 			}
 			if (channel.mode === "image") {
-				this.queue.shift();
-				this.sendViaImage(job);
+				this.sendViaImage(this.takeNextJob(true));
 				return;
 			}
+			var job = this.queue[0];
 			var panel = this.findPanel();
 			if (!panel || typeof panel.SetURL !== "function") {
 				this.queue.shift();
@@ -2185,6 +2294,15 @@
 			this.firstDone = true;
 			var err = String((result && result.error) || "");
 			var isTransportErr = /timeout|seturl|no_bridge_panel|http_failed|http_threw|image_/.test(err);
+			var isBatchFallback = (job.op === "translate_batch"
+				&& (err === "ipc_bad_op" || err === "not_found"
+					|| (err === "image_load_failed" && !this.bridgeVersion)));
+			if (result && (result.bv || result.bridgeVersion)) {
+				this.bridgeVersion = String(result.bv || result.bridgeVersion);
+			} else if (job.op === "health" && result && result.ok && !this.bridgeVersion) {
+				// 旧版桥（<=0.4.2）心跳不带 bv：提前关闭批量接口，平滑退回单条翻译
+				this.batchSupported = false;
+			}
 			if (result && typeof result.keySet === "boolean") {
 				var prevKeySet = this.keySet;
 				this.keySet = result.keySet;
@@ -2197,10 +2315,23 @@
 				this.bridgeUp = true;
 				if (job.op === "translate" || job.op === "settings") {
 					this.backendError = "";
+				} else if (job.op === "translate_batch" && result.results && result.results.length) {
+					var anyOk = false, firstErr = "";
+					for (var bi = 0; bi < result.results.length; bi++) {
+						var it = result.results[bi];
+						if (it && it.ok) anyOk = true;
+						else if (it && it.error && !firstErr) firstErr = String(it.error);
+					}
+					if (anyOk) this.backendError = "";
+					else if (firstErr) this.backendError = firstErr;
 				}
+			} else if (isBatchFallback) {
+				// 旧桥不认识批量接口：降级单条重发，不计为故障
+				this.consecutiveFailures = 0;
+				this.bridgeUp = true;
 			} else if (job.op === "health" || isTransportErr) {
 				this.consecutiveFailures += 1;
-			} else if (job.op === "translate") {
+			} else if (job.op === "translate" || job.op === "translate_batch") {
 				// 桥在线但云端/后端报错（401 Key 错、402 欠费、429 限流、代理连不上等）：
 				// 状态灯切黄灯提醒，避免继续亮“假绿灯”误导玩家。
 				this.backendError = err || "translate_failed";
@@ -3257,14 +3388,24 @@
 		var from = state.count;
 		// 首次（或刚重建）时只处理最后几条：历史消息没必要一次翻一大堆
 		if (from === 0 && live.length > BOOTSTRAP_TAIL) from = live.length - BOOTSTRAP_TAIL;
-		// 从旧到新处理，译文出现顺序和聊天一致
-		for (var i = from; i < live.length; i++) handleRow(live[i], surface);
-		state.count = live.length;
-		// 末尾几条可能"发送者/正文"是晚一拍才填上的，多扫一遍兜住
-		var tailFrom = Math.max(0, live.length - 2);
-		for (var j = tailFrom; j < live.length; j++) handleRow(live[j], surface);
-		// 见 changedRows 的说明：已被处理过、但可能被游戏就地改写的行，也要重新看一眼
-		recheckChangedRows(live, surface);
+		// 同一轮扫描到的多条新消息先一起入队，结束时统一 pump 以便合并成一次批量并发请求。
+		bus.deferPumpDepth += 1;
+		try {
+			// 从旧到新处理，译文出现顺序和聊天一致
+			for (var i = from; i < live.length; i++) handleRow(live[i], surface);
+			state.count = live.length;
+			// 末尾几条可能"发送者/正文"是晚一拍才填上的，多扫一遍兜住
+			var tailFrom = Math.max(0, live.length - 2);
+			for (var j = tailFrom; j < live.length; j++) handleRow(live[j], surface);
+			// 见 changedRows 的说明：已被处理过、但可能被游戏就地改写的行，也要重新看一眼
+			recheckChangedRows(live, surface);
+		} finally {
+			bus.deferPumpDepth -= 1;
+			if (bus.deferPumpDepth <= 0) {
+				bus.deferPumpDepth = 0;
+				bus.pump();
+			}
+		}
 	}
 
 	// 一行正文的当前文字（读不出来返回 null = 这一行现在不用管）。
@@ -3394,7 +3535,7 @@
 		if (!force && lastAttentionAt && now - lastAttentionAt < 15) return;
 		if (bus.keySet === false) {
 			lastAttentionAt = now;
-			status.show("通译 缺 API Key（打开 http://localhost:8791/settings 配置）", 10);
+			status.show("通译 缺 API Key（打开 " + settingsUrl() + " 配置）", 10);
 		} else if (bus.backendError) {
 			lastAttentionAt = now;
 			status.show("通译 异常：" + shortError(bus.backendError), 8);
@@ -3467,7 +3608,7 @@
 		if (lower === "/tongyi" || lower === "/dlchat" || lower === "/cfg"
 			|| raw === "/通译" || raw === "/设置") {
 			writeText(inp, "");
-			status.show("请在浏览器打开 http://localhost:8791/settings 调整设置", 6);
+			status.show("请在浏览器打开 " + settingsUrl() + " 调整设置", 6);
 			return true;
 		}
 		return false;
@@ -3640,7 +3781,7 @@
 	function showHealthResult(res) {
 		if (res && res.ok) {
 			if (res.keySet === false) {
-				status.show("通译 缺 API Key（打开 http://localhost:8791/settings 配置）", 10);
+				status.show("通译 缺 API Key（打开 " + settingsUrl() + " 配置）", 10);
 			} else if (bus.backendError) {
 				status.show("通译 异常：" + shortError(bus.backendError), 8);
 			} else {
@@ -3661,7 +3802,7 @@
 	}
 
 	function healthTick() {
-		bus.send("health", { view: "compact" }, REQUEST_TIMEOUT, showHealthResult);
+		bus.send("health", { view: "compact", mod: MOD_VERSION }, REQUEST_TIMEOUT, showHealthResult);
 	}
 
 	function boot() {
@@ -3787,9 +3928,9 @@
 				// 已在线时只在通道完全空闲时发一次静默心跳，自动把浏览器设置页的改动同步进游戏
 				// （包含样式、分隔符、触发键以及收发开关重新开启），不刷屏也不抢翻译通道。
 				if (bus.inflight || bus.queue.length) return;
-				bus.send("health", { view: "compact" }, REQUEST_TIMEOUT, function (res) {
+				bus.send("health", { view: "compact", mod: MOD_VERSION }, REQUEST_TIMEOUT, function (res) {
 					if (!quiet && res && res.ok && res.keySet === false) {
-						status.show("通译 缺 API Key（打开 http://localhost:8791/settings 配置）", 8);
+						status.show("通译 缺 API Key（打开 " + settingsUrl() + " 配置）", 8);
 					}
 				}, "bg");
 				return;

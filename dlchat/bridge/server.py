@@ -43,6 +43,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import socket
 import threading
@@ -52,13 +53,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from .. import __version__ as APP_VERSION
 from .. import paths
 from ..chat.glossary import Glossary
 from ..config import Config
 from ..settings import (MODEL_FIELDS, PROVIDERS, TARGET_LANG_CHOICES, AppSettings,
-                        apply_to_config, effective_view, is_key_set, load_settings,
-                        provider_label, provider_models, reset_settings, save_settings,
-                        separator_text, settings_path)
+                        apply_to_config, effective_view, is_key_set, key_status_label,
+                        load_settings, provider_label, provider_models, reset_settings,
+                        save_settings, separator_text, settings_path)
 from .settings_page import PAGE as SETTINGS_PAGE
 from .image_ipc import (IPCError, ImageIPC, MAX_FRAME, MAX_PARTS,
                         Q16_PROBE_UNITS, Q16_START_UNITS, Q16_STEP,
@@ -70,32 +72,31 @@ from ..translate.prompt import is_receive_direction, normalize_target, target_of
 logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 8791
+FALLBACK_PORTS = (8791, 8792, 8793)
 MAX_BODY = 64 * 1024           # 与 BabelTower 一致的请求体上限
 MAX_TEXT = 4000                # 单条文本上限
+MAX_BATCH = 6                  # 单次批量并发翻译上限（防单包过大或瞬时触发上游限流）
 BRIDGE_VERSION = "1.0.0"
 
 # 回给游戏侧译文的**字符预算**。这不是审美问题，是通道的硬约束：
-#   1) 结果要经 HTML 文档标题传回（server.py 里 bridge_page 的 asciiJson），
-#      所有非 ASCII 都被转成 \uXXXX —— **一个汉字 = 6 个字符**；
-#   2) 标题超过 900 字符会被整包替换成 payload_too_long；
-#   3) 引擎实测约 479 字符就开始截断（docs/bridge.md）。
-# 于是"整包"（含 displayMode/keySet 等 hints，约 260 字符）只能装下这么多：
-#   预算 × 6 + 260 < 900  →  预算 ≈ 100 字符以内，取 60 留足安全余量
-# （英文预算按"每个字符都可能被转义"的最坏情况算 —— 译文里出现一个全角标点
-#   或中文引号就会走 6 倍路径，所以不能因为"英文是 ASCII"就放宽）。
-# 而 MAX_TEXT 允许 4000 字符的输入 —— 长消息以前必然撞门禁，玩家看到的是
-# "翻译失败"，点开面板是"未知原因"。现在主动截断并**明确告诉前端**，
-# 让游戏里能提示"译文过长，已截断"。
+#   1) 早期 HTML 文档标题通道所有非 ASCII 都被转成 \uXXXX，约 479 字符就会截断，
+#      因此保留保守预算（64/56 字）供旧通道兼容；
+#   2) 现役图片压缩通道（compact=True，LZSS + 64 槽并发）可稳定承载 ~8KB 帧，
+#      使用 IMAGE_TRANSLATION_BUDGET 放宽到中文 110 字 / 英文 120 字符，减少战术长句被截断。
 TRANSLATION_BUDGET = {
     "en->zh": 64, "zh->en": 56, "zh->ja": 56, "zh->ko": 56, "zh->ru": 56, "zh->th": 56,
     "zh": 64, "zh-TW": 64, "en": 56, "ja": 56, "ko": 56, "ru": 56, "th": 56,
+}
+IMAGE_TRANSLATION_BUDGET = {
+    "en->zh": 110, "zh->en": 120, "zh->ja": 110, "zh->ko": 110, "zh->ru": 120, "zh->th": 110,
+    "zh": 110, "zh-TW": 110, "en": 120, "ja": 110, "ko": 110, "ru": 120, "th": 110,
 }
 # 截断标记刻意用**纯 ASCII**：整包会被转义成 \uXXXX，一个非 ASCII 字符要占 6 个字符，
 # 用 "…" 反而会把预算吃掉 6 个位置（等于白白少显示 5 个汉字）。ASCII 标记 = 1 个字符。
 TRUNCATION_SUFFIX = " ..."
 
 
-def fit_translation(text: str, direction: str) -> tuple[str, bool]:
+def fit_translation(text: str, direction: str, relaxed: bool = False) -> tuple[str, bool]:
     """把译文压进通道预算；返回 (文本, 是否截断)。
 
     截断位置按**目标语言**选断点：
@@ -104,7 +105,9 @@ def fit_translation(text: str, direction: str) -> tuple[str, bool]:
     实在找不到断点就硬截 —— 宁可少半句，也不要让玩家看到"翻译失败"。
     """
     tgt = target_of(direction)
-    budget = TRANSLATION_BUDGET.get(direction, TRANSLATION_BUDGET.get(tgt, 56)) - len(TRUNCATION_SUFFIX)
+    table = IMAGE_TRANSLATION_BUDGET if relaxed else TRANSLATION_BUDGET
+    default_budget = 110 if relaxed else 56
+    budget = table.get(direction, table.get(tgt, default_budget)) - len(TRUNCATION_SUFFIX)
     if len(text) <= budget + len(TRUNCATION_SUFFIX):
         return text, False
     head = text[:budget]
@@ -113,6 +116,38 @@ def fit_translation(text: str, direction: str) -> tuple[str, bool]:
     if cut >= budget // 2:            # 找到一个像句尾/词尾的位置
         head = head[:cut + 1]
     return head.rstrip() + TRUNCATION_SUFFIX, True
+
+
+def _detect_system_proxy() -> str:
+    """只读探测当前系统代理（供诊断页展示，剥离可能存在的账号密码，绝不发起网络请求）。"""
+    try:
+        proxies = urllib.request.getproxies() or {}
+    except Exception:  # noqa: BLE001
+        return "未知"
+    for scheme in ("https", "http", "all"):
+        raw = str(proxies.get(scheme) or "").strip()
+        if not raw:
+            continue
+        try:
+            parsed = urlparse(raw if "://" in raw else f"http://{raw}")
+            host = parsed.hostname or ""
+            port = f":{parsed.port}" if parsed.port else ""
+            if host:
+                return f"{parsed.scheme}://{host}{port}"
+        except Exception:  # noqa: BLE001
+            pass
+        return raw.split("@")[-1][:48]
+    return "未检测到"
+
+
+def _normalize_mod_version(raw: Any) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if "/" in text:
+        text = text.rsplit("/", 1)[-1].strip()
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "", text)[:32]
+    return cleaned
 
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 # 非拉丁字母的语言（亚服/欧服混排里俄/日/韩/希/泰/阿拉伯语以及带重音的拉丁语系都很常见）。
@@ -277,6 +312,14 @@ class BridgeApp:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
         self.stats = {"requests": 0, "cache_hits": 0, "errors": 0}
+        self.app_version: str = APP_VERSION
+        self.port: int = int(getattr(getattr(cfg, "bridge", None), "port", DEFAULT_PORT) or DEFAULT_PORT)
+        self.configured_port: int = self.port
+        self.port_auto_switched: bool = False
+        self.last_error: str = ""
+        self.last_error_at: float = 0.0
+        self._mod_version: str = ""
+        self._mod_last_seen: float = 0.0
         # 游戏侧（Panorama JS）没法直接看 console，于是把诊断信息 POST 到 /api/v1/log，
         # 这里留一份环形缓冲 + 落盘，联调时用 `python scripts/mod_log.py` 直接读。
         self.game_log: list[dict[str, Any]] = []
@@ -285,6 +328,25 @@ class BridgeApp:
         self._last_activity = 0.0        # 上次真正翻译的时间（keep-alive 用）
         self._keepalive_stop = threading.Event()
         self.warm_cache()
+
+    def _settings_url(self) -> str:
+        return f"http://localhost:{self.port}/settings"
+
+    def record_mod_heartbeat(self, mod_version: Any) -> None:
+        ver = _normalize_mod_version(mod_version)
+        if ver:
+            self._mod_version = ver
+        self._mod_last_seen = time.time()
+
+    def _record_error(self, detail: str) -> None:
+        msg = str(detail or "").strip()
+        if msg:
+            self.last_error = msg[:160]
+            self.last_error_at = time.time()
+
+    def _clear_error(self) -> None:
+        self.last_error = ""
+        self.last_error_at = 0.0
 
     def warm_cache(self) -> int:
         """把词典整句直接灌进缓存：这些命中就是 0ms，不用等模型。
@@ -338,8 +400,9 @@ class BridgeApp:
         """
         if not is_key_set(self.settings):
             logger.warning("跳过预热：%s 还没配 API Key"
-                           "（浏览器打开 http://localhost:8791/settings 填一次）",
-                           provider_label(self.settings.provider))
+                           "（浏览器打开 %s 填一次）",
+                           provider_label(self.settings.provider),
+                           self._settings_url())
             return False
         try:
             return bool(self._run_async(self.translator.prewarm()))
@@ -350,7 +413,8 @@ class BridgeApp:
     # ---------- 翻译 ----------
 
     def translate(self, text: str, source: str = "auto",
-                  target: str = "zh-Hans", channel: str = "") -> dict[str, Any]:
+                  target: str = "zh-Hans", channel: str = "",
+                  relaxed_budget: bool = False) -> dict[str, Any]:
         text = (text or "").strip()
         if not text:
             return {"ok": False, "error": "empty_text"}
@@ -404,22 +468,30 @@ class BridgeApp:
         # 没选模型时直接说清楚。否则请求会带着空模型名出去，拿回一句
         # "model is required" —— 玩家看不懂，也猜不到要回面板点一下模型。
         if not (self.settings.model or "").strip():
-            return {"ok": False,
-                    "error": "还没选翻译模型：浏览器打开 http://localhost:8791/settings 选择翻译模型",
-                    **self._ui_hints()}
+            msg = f"还没选翻译模型：浏览器打开 {self._settings_url()} 选择翻译模型"
+            self._record_error(msg)
+            return {"ok": False, "error": msg, **self._ui_hints()}
 
         started = time.perf_counter()
         cached = self.cache.get(text, direction)
         if cached:
             self.stats["cache_hits"] += 1
+            self._clear_error()
             if _same_text(cached, text):
                 return {"ok": True, "translation": text,
                         "detectedLanguage": self._detected(direction, src_lang),
                         "viaCache": True, "skipped": "already_target_language",
                         **self._ui_hints()}
-            return {"ok": True, "translation": cached,
-                    "detectedLanguage": self._detected(direction, src_lang), "viaCache": True,
-                    **self._ui_hints()}
+            cached_out, cached_trunc = fit_translation(cached, direction,
+                                                       relaxed=relaxed_budget)
+            res_hit: dict[str, Any] = {
+                "ok": True, "translation": cached_out,
+                "detectedLanguage": self._detected(direction, src_lang),
+                "viaCache": True, **self._ui_hints(),
+            }
+            if cached_trunc:
+                res_hit["truncated"] = True
+            return res_hit
 
         try:
             out = self._run_async(self.translator.translate_full(text, direction,
@@ -427,6 +499,7 @@ class BridgeApp:
         except Exception as e:  # noqa: BLE001
             self.stats["errors"] += 1
             detail = describe_error(e)
+            self._record_error(detail)
             logger.warning("桥翻译失败: %s", detail)
             return {"ok": False, "error": f"translate_failed: {detail}",
                     **self._ui_hints()}
@@ -437,8 +510,10 @@ class BridgeApp:
             # 原样带到游戏面板 —— 这是本工具唯一需要用户自己配的东西，不能只说"失败"。
             detail = (getattr(self.translator, "last_error", "")
                       or "模型返回空译文")
+            self._record_error(detail)
             return {"ok": False, "error": detail, **self._ui_hints()}
         self.cache.put(text, direction, out)
+        self._clear_error()
         self._record_latency(direction, (time.perf_counter() - started) * 1000)
         self._last_activity = time.time()      # keep-alive 用它判断"刚翻译过"
         if _same_text(out, text):
@@ -446,7 +521,7 @@ class BridgeApp:
                     "detectedLanguage": self._detected(direction, src_lang),
                     "skipped": "already_target_language", **self._ui_hints()}
         raw_len = len(out)
-        out, truncated = fit_translation(out, direction)
+        out, truncated = fit_translation(out, direction, relaxed=relaxed_budget)
         if truncated:
             logger.info("译文超出通道预算，已截断（%s，%d -> %d 字）",
                         direction, raw_len, len(out))
@@ -457,6 +532,169 @@ class BridgeApp:
             # "翻译失败/未知原因"，玩家完全不知道发生了什么
             result["truncated"] = True
         return result
+
+    def _prepare_translate_item(
+        self, text: str, source: str, target: str, channel: str, relaxed_budget: bool
+    ) -> tuple[dict[str, Any] | None, tuple[str, str, str] | None]:
+        """预处理单条翻译：能本地 0ms 决定的直接给结果，否则返回 (None, (text, direction, src_lang))。"""
+        text = (text or "").strip()
+        if not text:
+            return {"ok": False, "error": "empty_text"}, None
+        if len(text) > MAX_TEXT:
+            text = text[:MAX_TEXT]
+        self.stats["requests"] += 1
+
+        raw_tgt = (target or "").strip().lower()
+        eff_channel = channel
+        eff_target = target
+        if raw_tgt in ("incoming", "receive"):
+            eff_channel = "in"
+            eff_target = self.settings.receive_target_lang
+        elif raw_tgt in ("outgoing", "send") or (
+            (source or "").lower().startswith("zh")
+            and raw_tgt in ("", "auto")
+        ):
+            eff_channel = "out"
+            eff_target = self.settings.send_target_lang
+
+        if eff_channel == "in" and not self.settings.receive_enabled:
+            return {"ok": True, "translation": text, "skipped": "receive_disabled",
+                    **self._ui_hints()}, None
+        if eff_channel == "out" and not self.settings.send_enabled:
+            return {"ok": True, "translation": text, "skipped": "send_disabled",
+                    **self._ui_hints()}, None
+
+        src_lang = self._detect_language(text)
+        direction = self._direction(text, source, eff_target, channel=eff_channel)
+        if not eff_channel and direction:
+            if is_receive_direction(direction) and not self.settings.receive_enabled:
+                return {"ok": True, "translation": text, "skipped": "receive_disabled",
+                        **self._ui_hints()}, None
+            if not is_receive_direction(direction) and not self.settings.send_enabled:
+                return {"ok": True, "translation": text, "skipped": "send_disabled",
+                        **self._ui_hints()}, None
+        if direction is None:
+            return {"ok": True, "translation": text,
+                    "detectedLanguage": src_lang,
+                    "skipped": "already_target_language", **self._ui_hints()}, None
+
+        if (eff_channel == "in" and target_of(direction) == "en"
+                and src_lang == "en"
+                and text.strip().rstrip(".!").lower() in self.glossary.phrase_keys):
+            return {"ok": True, "translation": text,
+                    "detectedLanguage": "en",
+                    "skipped": "already_target_language", **self._ui_hints()}, None
+
+        if not (self.settings.model or "").strip():
+            msg = f"还没选翻译模型：浏览器打开 {self._settings_url()} 选择翻译模型"
+            self._record_error(msg)
+            return {"ok": False, "error": msg, **self._ui_hints()}, None
+
+        cached = self.cache.get(text, direction)
+        if cached:
+            self.stats["cache_hits"] += 1
+            self._clear_error()
+            if _same_text(cached, text):
+                return {"ok": True, "translation": text,
+                        "detectedLanguage": self._detected(direction, src_lang),
+                        "viaCache": True, "skipped": "already_target_language",
+                        **self._ui_hints()}, None
+            cached_out, cached_trunc = fit_translation(cached, direction,
+                                                       relaxed=relaxed_budget)
+            res_hit: dict[str, Any] = {
+                "ok": True, "translation": cached_out,
+                "detectedLanguage": self._detected(direction, src_lang),
+                "viaCache": True, **self._ui_hints(),
+            }
+            if cached_trunc:
+                res_hit["truncated"] = True
+            return res_hit, None
+
+        return None, (text, direction, src_lang)
+
+    def translate_batch(
+        self, items: list[dict[str, Any]], compact: bool = False
+    ) -> dict[str, Any]:
+        """批量并发翻译：团战刷屏时把多条消息在同一次事件循环内并发请求上游模型。"""
+        if not items:
+            return {"ok": False, "error": "empty_batch"}
+        clipped = items[:MAX_BATCH]
+        results: list[dict[str, Any] | None] = [None] * len(clipped)
+        pending: list[tuple[int, str, str, str]] = []
+        relaxed = bool(compact)
+
+        for idx, item in enumerate(clipped):
+            if not isinstance(item, dict):
+                results[idx] = {"ok": False, "error": "bad_item"}
+                continue
+            immediate, need = self._prepare_translate_item(
+                str(item.get("text") or ""),
+                str(item.get("sourceLanguage") or "auto"),
+                str(item.get("targetLanguage") or "zh-Hans"),
+                str(item.get("channel") or ""),
+                relaxed_budget=relaxed,
+            )
+            if immediate is not None:
+                results[idx] = immediate
+            elif need is not None:
+                pending.append((idx, need[0], need[1], need[2]))
+
+        if pending:
+            started = time.perf_counter()
+            use_safe = isinstance(self.translator, ChatTranslator)
+
+            async def _run_batch() -> list[tuple[str, str]]:
+                async def _one(t: str, d: str, s: str) -> tuple[str, str]:
+                    try:
+                        if use_safe:
+                            return await self.translator.translate_one(t, d, s)
+                        val = await self.translator.translate_full(t, d, s)
+                        if val:
+                            return val, ""
+                        return "", (getattr(self.translator, "last_error", "") or "模型返回空译文")
+                    except Exception as exc:  # noqa: BLE001
+                        return "", f"translate_failed: {describe_error(exc)}"
+
+                return list(await asyncio.gather(*(_one(t, d, s) for _, t, d, s in pending)))
+
+            outcomes = self._run_async(_run_batch())
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            for (idx, text, direction, src_lang), (out, err) in zip(pending, outcomes):
+                if not out:
+                    self.stats["errors"] += 1
+                    detail = err or "模型返回空译文"
+                    self._record_error(detail)
+                    results[idx] = {"ok": False, "error": detail, **self._ui_hints()}
+                    continue
+                self.cache.put(text, direction, out)
+                self._clear_error()
+                self._record_latency(direction, elapsed_ms)
+                self._last_activity = time.time()
+                if _same_text(out, text):
+                    results[idx] = {
+                        "ok": True, "translation": text,
+                        "detectedLanguage": self._detected(direction, src_lang),
+                        "skipped": "already_target_language", **self._ui_hints(),
+                    }
+                    continue
+                fitted, truncated = fit_translation(out, direction, relaxed=relaxed)
+                entry: dict[str, Any] = {
+                    "ok": True, "translation": fitted,
+                    "detectedLanguage": self._detected(direction, src_lang),
+                    **self._ui_hints(),
+                }
+                if truncated:
+                    entry["truncated"] = True
+                results[idx] = entry
+
+        final_items = [
+            _compact_translate_result(r) if compact else r
+            for r in (r or {"ok": False, "error": "internal_error"} for r in results)
+        ]
+        out_payload: dict[str, Any] = {"ok": True, "results": final_items}
+        if not is_key_set(self.settings):
+            out_payload["keySet"] = False
+        return out_payload
 
     def _record_latency(self, direction: str, ms: float) -> None:
         key = "en->zh" if is_receive_direction(direction) else "zh->en"
@@ -541,6 +779,7 @@ class BridgeApp:
             return _fit_compact(payload)
         view["models"] = self.local_models().get("models", [])
         view["backend"] = self.backend_status()
+        view["diagnostics"] = self.diagnostics_view(backend=view["backend"])
         view["resource"]["glossary"] = {
             "terms": len(self.glossary.terms),
             "phrases": len(self.glossary.phrases),
@@ -680,7 +919,7 @@ class BridgeApp:
         if not is_key_set(self.settings):
             out["keySet"] = False
             out["hint"] = (f"{provider_label(self.settings.provider)} 需要 API Key："
-                           "在 http://localhost:8791/settings 里填一次，永久生效")
+                           f"在 {self._settings_url()} 里填一次，永久生效")
             # 没配密钥就别去发请求：那一下必然 401，还要白等一个网络往返，
             # 而"ok:true + 一段提示"更容易被当成"能用"。
             return {"ok": False, "error": "API Key 未配置", "keySet": False,
@@ -900,12 +1139,87 @@ class BridgeApp:
 
     # ---------- 元信息 ----------
 
-    def health(self, compact: bool = False) -> dict[str, Any]:
+    def diagnostics_view(self, backend: dict[str, Any] | None = None) -> dict[str, Any]:
+        """面向设置页与一键复制诊断的安全汇总（明确展示 API Key 配置状态与异常汇总，绝不包含明文密钥）。"""
+        now = time.time()
+        seen_ago = round(now - self._mod_last_seen, 1) if self._mod_last_seen else None
+        mod_connected = bool(seen_ago is not None and seen_ago <= 90.0)
+        mod_ver = self._mod_version
+        version_match = (not mod_ver) or (mod_ver == self.app_version)
+        key_ok = is_key_set(self.settings)
+        key_status = key_status_label(self.settings, self.cfg)
+        is_local = self.settings.provider == "local"
+        be = backend if backend is not None else (self.backend_status() if is_local else {})
+        if is_local:
+            if be.get("reachable") is False:
+                backend_text = "Ollama 未启动或无法连接"
+            elif be.get("modelLoaded"):
+                backend_text = str(be.get("processor") or f"{be.get('vramPercent', 0)}% GPU")
+            else:
+                backend_text = "尚未载入显存"
+        else:
+            backend_text = "云端（不占本机显存）"
+
+        issues: list[str] = []
+        if not key_ok:
+            issues.append("API Key 未配置")
+        if not (self.settings.model or "").strip():
+            issues.append("未选择翻译模型")
+        if is_local:
+            if be.get("reachable") is False:
+                issues.append("本地 Ollama 未启动或无法连接")
+            elif be.get("modelLoaded") is False:
+                issues.append("本地模型尚未载入显存（首次翻译可能较慢）")
+        if not self.settings.receive_enabled and not self.settings.send_enabled:
+            issues.append("接收与发送翻译开关均已关闭")
+        elif not self.settings.receive_enabled:
+            issues.append("接收翻译开关已关闭")
+        elif not self.settings.send_enabled:
+            issues.append("发送翻译开关已关闭")
+        if mod_ver and not version_match:
+            issues.append(f"版本不一致（桥 v{self.app_version} ≠ 游戏端 Mod v{mod_ver}）")
+        if not mod_connected:
+            issues.append("游戏端 Mod 尚未连接（请确认在 DMM 启用 VPK 并通过 Launch Modded 启动游戏）")
+        if self.last_error:
+            issues.append(f"最近报错：{self.last_error}")
+
+        lat = effective_view(self.settings, dict(self.stats), self._latencies)["resource"]["latencyMs"]
+        return {
+            "issues": issues,
+            "bridgeVersion": self.app_version,
+            "modVersion": mod_ver,
+            "modConnected": mod_connected,
+            "modLastSeenAgo": seen_ago,
+            "versionMatch": version_match,
+            "port": self.port,
+            "configuredPort": self.configured_port,
+            "portAutoSwitched": self.port_auto_switched,
+            "provider": self.settings.provider,
+            "providerLabel": provider_label(self.settings.provider),
+            "model": self.settings.model,
+            "baseUrl": self.settings.base_url,
+            "keySet": key_ok,
+            "keyStatus": key_status,
+            "backendStatus": backend_text,
+            "directDeepseek": bool(self.settings.direct_deepseek),
+            "systemProxy": _detect_system_proxy(),
+            "lastError": self.last_error or "",
+            "stats": dict(self.stats),
+            "latencyMs": lat,
+            "settingsFile": str(settings_path()),
+            "configFile": str(paths.default_config_path()),
+            "logFile": str(paths.log_dir() / "launcher.log"),
+        }
+
+    def health(self, compact: bool = False, mod_version: str = "") -> dict[str, Any]:
+        if mod_version:
+            self.record_mod_heartbeat(mod_version)
         # compact=True 专供游戏内图片通道周期心跳：只保留状态灯与渲染热同步必需字段，
         # 把单次心跳的 PNG 请求量砍掉一半以上，同时保持 /api/v1/health 常规完整结构不变。
         if compact:
             return {
                 "ok": True,
+                "bv": self.app_version,
                 "provider": self.settings.provider,
                 "keySet": is_key_set(self.settings),
                 "displayMode": self.settings.display_mode,
@@ -1168,8 +1482,8 @@ def ping_page(params: dict[str, list[str]]) -> str:
             f"<script>document.title='{marker}';</script></body></html>")
 
 
-ALLOWED_OPS = {"translate", "test", "health", "config", "gamenames", "log",
-               "settings", "settings/test", "models"}
+ALLOWED_OPS = {"translate", "translate_batch", "test", "health", "config", "gamenames",
+               "log", "settings", "settings/test", "models", "diagnostics"}
 
 
 def bridge_page(params: dict[str, list[str]]) -> str:
@@ -1463,9 +1777,18 @@ def _api_result(app: BridgeApp, path: str, query: dict[str, list[str]], body: An
                 (isinstance(payload, dict) and payload.get("view") == "compact")
                 or (query.get("view") or [""])[0] == "compact"
             )
+            mod_ver = ""
+            if isinstance(payload, dict):
+                mod_ver = str(payload.get("mod") or payload.get("modVersion") or "")
+            if not mod_ver:
+                mod_ver = (query.get("mod") or [""])[0]
+            if mod_ver and hasattr(app, "record_mod_heartbeat"):
+                app.record_mod_heartbeat(mod_ver)
             if want_compact:
                 return app.health(compact=True), 200
             return app.health(), 200
+        if path == "/api/v1/diagnostics":
+            return {"ok": True, **app.diagnostics_view()}, 200
         if path == "/api/v1/gamenames":
             return app.game_names(), 200
         if path == "/api/v1/glossary":
@@ -1489,14 +1812,43 @@ def _api_result(app: BridgeApp, path: str, query: dict[str, list[str]], body: An
                 return app.test(), 200
             if not payload or not str(payload.get("text", "")).strip():
                 return {"ok": False, "error": "bad_json"}, 400
-            result = app.translate(
-                str(payload.get("text", "")),
-                str(payload.get("sourceLanguage") or "auto"),
-                str(payload.get("targetLanguage") or "zh-Hans"),
-            )
-            if payload.get("compact"):
+            want_compact = bool(payload.get("compact"))
+            if want_compact and isinstance(app, BridgeApp):
+                result = app.translate(
+                    str(payload.get("text", "")),
+                    str(payload.get("sourceLanguage") or "auto"),
+                    str(payload.get("targetLanguage") or "zh-Hans"),
+                    relaxed_budget=True,
+                )
+            else:
+                result = app.translate(
+                    str(payload.get("text", "")),
+                    str(payload.get("sourceLanguage") or "auto"),
+                    str(payload.get("targetLanguage") or "zh-Hans"),
+                )
+            if want_compact:
                 result = _compact_translate_result(result)
             return result, 200 if result.get("ok") else 502
+        if path == "/api/v1/translate_batch":
+            payload = _Handler._body_from_query(query, body, path)
+            if not isinstance(payload, dict):
+                return {"ok": False, "error": "bad_json"}, 400
+            raw_items = payload.get("items")
+            if isinstance(raw_items, list):
+                batch_items = raw_items
+            elif isinstance(payload.get("texts"), list):
+                shared_src = str(payload.get("sourceLanguage") or "auto")
+                shared_tgt = str(payload.get("targetLanguage") or "incoming")
+                batch_items = [
+                    {"text": str(t), "sourceLanguage": shared_src, "targetLanguage": shared_tgt}
+                    for t in payload["texts"]
+                ]
+            else:
+                return {"ok": False, "error": "bad_json"}, 400
+            if not batch_items:
+                return {"ok": False, "error": "empty_batch"}, 400
+            res_batch = app.translate_batch(batch_items, compact=bool(payload.get("compact")))
+            return res_batch, 200 if res_batch.get("ok") else 502
         if path == "/api/v1/settings":
             payload = _Handler._body_from_query(query, body, path) or {}
             if not payload or payload.get("view"):
@@ -1535,11 +1887,15 @@ def _api_result(app: BridgeApp, path: str, query: dict[str, list[str]], body: An
 
 
 class _V4Server(ThreadingHTTPServer):
-    """放大 TCP 监听队列，防止 v0.4.1 三布局并发图片请求撞上默认 listen(5) 触发重传/断连。"""
+    """放大 TCP 监听队列，防止 v0.4.1 三布局并发图片请求撞上默认 listen(5) 触发重传/断连。
+
+    Windows 上必须关闭 SO_REUSEADDR（allow_reuse_address=False），否则端口已被其他进程占用时
+    仍可能静默绑定成功或报权限异常，导致端口冲突自动顺延逻辑无法触发。
+    """
 
     request_queue_size = 128
     daemon_threads = True
-    allow_reuse_address = True
+    allow_reuse_address = os.name != "nt"
 
 
 class _V6Server(_V4Server):
@@ -1551,6 +1907,13 @@ class _V6Server(_V4Server):
         except OSError:
             pass
         super().server_bind()
+
+
+def _is_addr_in_use(err: OSError) -> bool:
+    winerr = getattr(err, "winerror", None)
+    if winerr in (10048, 10013):
+        return True
+    return err.errno in (98, 48, 10048)
 
 
 class BridgeServer:
@@ -1567,20 +1930,32 @@ class BridgeServer:
     def start(self) -> int:
         handler = type("_BoundHandler", (_Handler,), {"app": self.app,
                                                     "image_ipc": self.image_ipc})
-        for cls, host in ((_V4Server, "127.0.0.1"), (_V6Server, "::1")):
-            try:
-                srv = cls((host, self.port), handler)
-            except OSError as e:
-                logger.warning("绑定 %s:%d 失败（忽略）: %s", host, self.port, e)
-                continue
+        # IPv4 127.0.0.1 必须绑定成功：若端口已被其他程序占用，立刻抛错以便自动切到备选端口。
+        try:
+            v4_srv = _V4Server(("127.0.0.1", self.port), handler)
+        except OSError as e:
+            raise RuntimeError(f"端口 {self.port} 无法绑定（可能被其他程序占用）: {e}") from e
+        if self.port == 0:
+            self.port = int(v4_srv.server_address[1])
+
+        bound: list[tuple[str, ThreadingHTTPServer]] = [("127.0.0.1", v4_srv)]
+        try:
+            v6_srv = _V6Server(("::1", self.port), handler)
+            bound.append(("::1", v6_srv))
+        except OSError as e:
+            if _is_addr_in_use(e):
+                v4_srv.server_close()
+                raise RuntimeError(f"IPv6 端口 {self.port} 已被占用: {e}") from e
+            logger.warning("绑定 ::1:%d 失败（忽略，仅启用 IPv4）: %s", self.port, e)
+
+        for host, srv in bound:
             t = threading.Thread(target=srv.serve_forever, daemon=True,
                                  name=f"bridge-{host}")
             t.start()
             self._servers.append(srv)
             self._threads.append(t)
             logger.info("翻译桥监听 http://%s:%d", host, self.port)
-        if not self._servers:
-            raise RuntimeError(f"端口 {self.port} 无法绑定（可能已有实例在运行）")
+        self.app.port = self.port
         return self.port
 
     @property

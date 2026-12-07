@@ -12,7 +12,7 @@ const source = fs.readFileSync(sourcePath, "utf8");
 const bootTail = '\ttry { $.Schedule(0.3, boot); } catch (e) {}\n})();';
 assert.strictEqual(source.split(bootTail).length, 2, "Cannot identify the boot tail");
 const instrumented = source.replace(bootTail,
-  '\tglobalThis.__imageIpcTest = { bus: bus, channel: channel, imageChannel: imageChannel, boot: boot, scanAllSurfaces: scanAllSurfaces };\n})();');
+  '\tglobalThis.__imageIpcTest = { bus: bus, channel: channel, imageChannel: imageChannel, boot: boot, scanAllSurfaces: scanAllSurfaces, settingsUrl: settingsUrl };\n})();');
 
 function crc32(bytes) {
   let crc = 0xffffffff;
@@ -79,6 +79,9 @@ class FakeServer {
     if (this.options.blockHost && parsed.hostname === this.options.blockHost) {
       complete({ failed: true }); return;
     }
+    if (this.options.listenPort && Number(parsed.port || 80) !== Number(this.options.listenPort)) {
+      complete({ failed: true }); return;
+    }
     const q16 = !this.options.legacyOnly && query.get("fmt") === "q16";
     if (parsed.pathname.endsWith("probe.png")) {
       complete(q16 ? { width: 160, height: 240 } : { width: 17, height: 29 }); return;
@@ -86,12 +89,28 @@ class FakeServer {
     const id = query.get("id");
     if (!this.firstId) this.firstId = id;
     if (parsed.pathname.endsWith("start.png")) {
+      const op = query.get("op");
+      if (op === "translate_batch" && this.options.rejectBatch) {
+        complete({ failed: true }); return;
+      }
       let job = this.jobs.get(id);
       if (!job) {
-        const op = query.get("op"), payload = JSON.parse(query.get("d") || "{}");
-        const result = op === "health" ? { ok: true, provider: "offline-image-test" }
-          : op === "settings" ? { ok: true, marker: payload.marker || "settings" }
-            : { ok: true, translation: this.options.translations?.[payload.text] || payload.text || "推进中路，keep pushing 👋" };
+        const payload = JSON.parse(query.get("d") || "{}");
+        let result;
+        if (op === "health") {
+          result = this.options.legacyBridge ? { ok: true, provider: "offline-image-test" }
+            : { ok: true, bv: "0.4.3", provider: "offline-image-test" };
+        } else if (op === "settings") {
+          result = { ok: true, marker: payload.marker || "settings" };
+        } else if (op === "translate_batch") {
+          const texts = payload.texts || [];
+          result = {
+            ok: true,
+            results: texts.map(t => ({ ok: true, translation: this.options.translations?.[t] || ("译:" + t) })),
+          };
+        } else {
+          result = { ok: true, translation: this.options.translations?.[payload.text] || payload.text || "推进中路，keep pushing 👋" };
+        }
         job = { id, op, payload, result, starts: 0, rounds: 0 };
         this.jobs.set(id, job);
       }
@@ -533,5 +552,64 @@ check("missing key and cloud API errors show yellow warning dot instead of false
   const t2 = send(surface, "translate", { text: "mid no" });
   clock.runUntil(() => t2.done);
   assert(dot.HasClass("DLChatDotOk") && !dot.HasClass("DLChatDotWarn"), "Successful translation must restore green");
+});
+check("port conflict automatically falls back from 8791 to 8792 and updates settingsUrl", () => {
+  const clock = new Clock(), server = new FakeServer(clock, { listenPort: 8792 });
+  const surface = makeSurface(clock, server, { scale: 1.0, layoutDelay: 0.03, loadDelay: 0.01 });
+  const pending = send(surface, "health", { view: "compact", mod: "0.4.3" });
+  clock.runUntil(() => pending.done);
+  assert(pending.value.ok, JSON.stringify(pending.value));
+  assert.strictEqual(surface.state.imageChannel.portIndex, 1);
+  assert.strictEqual(surface.state.settingsUrl(), "http://localhost:8792/settings");
+});
+check("multiple simultaneous incoming rows merge into one translate_batch request", () => {
+  const clock = new Clock();
+  const translations = { "push yellow": "推黄线", "grab urn": "拿魂瓮", "mid boss now": "现在打大怪" };
+  const server = new FakeServer(clock, { translations });
+  const chat = makeSurface(clock, server, { layoutDelay: 0.03, loadDelay: 0.01 });
+  const chatList = chat.panel("Panel", chat.contextPanel, "ChatMessages");
+  const labels = [];
+  for (const text of Object.keys(translations)) {
+    const row = chat.panel("Panel", chatList, "");
+    row.AddClass("ChatMessage");
+    const contents = chat.panel("Panel", row, "MessageContents");
+    const body = chat.panel("Panel", contents, "");
+    body.AddClass("Text");
+    const lbl = chat.panel("Label", body, "");
+    lbl.text = text;
+    labels.push({ lbl, text });
+  }
+  chat.state.scanAllSurfaces();
+  clock.advance(4);
+  const batchJobs = Array.from(server.jobs.values()).filter(j => j.op === "translate_batch");
+  assert.strictEqual(batchJobs.length, 1, "Three simultaneous rows must merge into one translate_batch");
+  assert.deepStrictEqual(batchJobs[0].payload.texts, ["push yellow", "grab urn", "mid boss now"]);
+  for (const { lbl, text } of labels) {
+    assert.strictEqual(lbl.text, text + " | " + translations[text]);
+  }
+});
+check("old bridge without translate_batch gracefully falls back to single translate", () => {
+  const clock = new Clock();
+  const translations = { "go blue": "去蓝线", "defend base": "守家" };
+  const server = new FakeServer(clock, { translations, rejectBatch: true, legacyBridge: true });
+  const chat = makeSurface(clock, server, { layoutDelay: 0.03, loadDelay: 0.01 });
+  const chatList = chat.panel("Panel", chat.contextPanel, "ChatMessages");
+  const labels = [];
+  for (const text of Object.keys(translations)) {
+    const row = chat.panel("Panel", chatList, "");
+    row.AddClass("ChatMessage");
+    const contents = chat.panel("Panel", row, "MessageContents");
+    const body = chat.panel("Panel", contents, "");
+    body.AddClass("Text");
+    const lbl = chat.panel("Label", body, "");
+    lbl.text = text;
+    labels.push({ lbl, text });
+  }
+  chat.state.scanAllSurfaces();
+  clock.advance(6);
+  assert.strictEqual(chat.state.bus.batchSupported, false);
+  for (const { lbl, text } of labels) {
+    assert.strictEqual(lbl.text, text + " | " + translations[text]);
+  }
 });
 console.log("image_ipc_check: " + checks.length + " checks passed\n" + checks.map(x => "  ✓ " + x).join("\n"));

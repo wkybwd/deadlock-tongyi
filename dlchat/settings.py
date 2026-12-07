@@ -457,6 +457,33 @@ def is_key_set(settings: AppSettings) -> bool:
     return bool(_clean_key(settings.api_key))
 
 
+def key_status_label(settings: AppSettings, cfg: Any = None) -> str:
+    """给诊断与设置页看的安全密钥状态（绝不输出任何明文或掩码片段）。"""
+    if settings.provider == "local":
+        return "无需密钥（本地 Ollama）"
+    if not is_key_set(settings):
+        return "未配置"
+    try:
+        path = settings_path()
+        if path.exists():
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                raw_key = str(raw.get("api_key") or "").strip()
+                if raw_key and raw_key.lower() != "none":
+                    if _ENV_RE.fullmatch(raw_key):
+                        return "已配置（环境变量）"
+                    return "已配置（网页设置）"
+    except Exception:  # noqa: BLE001
+        pass
+    if cfg is not None:
+        cfg_key = str(getattr(getattr(cfg, "translate", None), "api_key", "") or "").strip()
+        if cfg_key and cfg_key.lower() != "none":
+            if _ENV_RE.fullmatch(cfg_key):
+                return "已配置（环境变量）"
+            return "已配置（配置文件）"
+    return "已配置"
+
+
 def effective_view(settings: AppSettings, stats: dict[str, Any],
                    latencies: dict[str, list[float]] | None = None) -> dict[str, Any]:
     """给设置页看的完整视图（含实际生效值与统计）。"""
