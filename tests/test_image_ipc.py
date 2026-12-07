@@ -415,7 +415,9 @@ class _OfflineApp:
         self.entered = threading.Event()
         self.release = threading.Event()
 
-    def health(self):
+    def health(self, compact=False):
+        if compact:
+            return {"ok": True, "compact": True, "keySet": True}
         return {"ok": True, "status": "offline"}
 
     def game_names(self):
@@ -673,6 +675,30 @@ class ImageHTTPTest(unittest.TestCase):
         self.assertEqual((status, json.loads(body)["error"]), (400, "ipc_bad_query"))
         status, _, body = self.request(f"/ipc/read.png?id=q16-job&part={MAX_FRAME}&fmt=q16")
         self.assertEqual((status, json.loads(body)["error"]), (400, "ipc_bad_part"))
+
+    def test_high_concurrency_burst_and_compact_health(self):
+        """v0.4.2：32~96 并发图片突刺不能触发 listen(5) 断连，compact 心跳正常工作。"""
+        for srv in self.server._servers:
+            self.assertGreaterEqual(srv.request_queue_size, 128)
+
+        burst = 64
+        barrier = threading.Barrier(burst)
+
+        def fetch(index):
+            barrier.wait(3)
+            status, _, body = self.request(f"/ipc/probe.png?fmt=q16&nonce=burst-{index}")
+            return status, png_size(body)
+
+        with ThreadPoolExecutor(max_workers=burst) as pool:
+            results = list(pool.map(fetch, range(burst)))
+        self.assertEqual(len(results), burst)
+        self.assertTrue(all(item == (200, (160, 240)) for item in results))
+
+        status, _, _ = self.start("health-compact", "health", {"view": "compact"})
+        self.assertEqual(status, 200)
+        decoded = decode_frame(self.read_wire("health-compact"))["result"]
+        self.assertTrue(decoded["ok"])
+        self.assertTrue(decoded["compact"])
 
 
 if __name__ == "__main__":

@@ -40,7 +40,16 @@ class LocalUrlTest(unittest.TestCase):
         asyncio.run(client.aclose())
 
     def test_remote_gets_default_behavior(self):
-        self.assertIsNone(build_http_client("https://api.deepseek.com/v1", 5.0))
+        # 非 DeepSeek 的海外云端保持走系统代理
+        self.assertIsNone(build_http_client("https://api.openai.com/v1", 5.0))
+        # DeepSeek 默认直连（绕过系统代理减少绕路延迟），显式关闭时回归系统代理
+        ds_direct = build_http_client("https://api.deepseek.com/v1", 5.0, direct_deepseek=True)
+        self.assertIsNotNone(ds_direct)
+        self.assertFalse(ds_direct.trust_env)
+        import asyncio
+
+        asyncio.run(ds_direct.aclose())
+        self.assertIsNone(build_http_client("https://api.deepseek.com/v1", 5.0, direct_deepseek=False))
 
     def test_translator_uses_bypassing_client_for_local(self):
         cfg = TranslateSection(base_url="http://localhost:11434/v1", api_key="none")
@@ -52,12 +61,27 @@ class LocalUrlTest(unittest.TestCase):
         asyncio.run(tr.close())
 
     def test_translator_keeps_proxy_for_cloud(self):
-        cfg = TranslateSection(base_url="https://api.deepseek.com/v1", api_key="x")
-        tr = ChatTranslator(cfg, Glossary(), data_only=False)
-        self.assertIsNone(tr._http_client)  # noqa: SLF001
+        # DeepSeek 默认直连；关闭 direct_deepseek 或其他海外云端走系统代理
+        cfg_direct = TranslateSection(base_url="https://api.deepseek.com/v1", api_key="x", direct_deepseek=True)
+        tr_direct = ChatTranslator(cfg_direct, Glossary(), data_only=False)
+        self.assertIsNotNone(tr_direct._http_client)  # noqa: SLF001
+        self.assertFalse(tr_direct._http_client.trust_env)  # noqa: SLF001
+
+        cfg_proxy = TranslateSection(base_url="https://api.deepseek.com/v1", api_key="x", direct_deepseek=False)
+        tr_proxy = ChatTranslator(cfg_proxy, Glossary(), data_only=False)
+        self.assertIsNone(tr_proxy._http_client)  # noqa: SLF001
+
+        cfg_openai = TranslateSection(base_url="https://api.openai.com/v1", api_key="x")
+        tr_openai = ChatTranslator(cfg_openai, Glossary(), data_only=False)
+        self.assertIsNone(tr_openai._http_client)  # noqa: SLF001
         import asyncio
 
-        asyncio.run(tr.close())
+        async def _close_all():
+            await tr_direct.close()
+            await tr_proxy.close()
+            await tr_openai.close()
+
+        asyncio.run(_close_all())
 
     def test_data_only_creates_no_client(self):
         cfg = TranslateSection(base_url="http://localhost:11434/v1")

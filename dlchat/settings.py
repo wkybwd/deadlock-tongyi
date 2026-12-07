@@ -175,9 +175,9 @@ def separator_text(choice: str) -> str:
     return SEPARATOR_TEXT.get(choice, SEPARATOR_TEXT["full"])
 
 # 这些字段一变就必须重建 translator（其余字段只影响渲染/开关）
-MODEL_FIELDS = ("provider", "model", "base_url", "api_key", "temperature",
-                "top_p", "max_tokens", "timeout_s", "context_rounds",
-                "keep_alive", "glossary", "max_glossary_terms")
+MODEL_FIELDS = ("provider", "model", "base_url", "api_key", "direct_deepseek",
+                "temperature", "top_p", "max_tokens", "timeout_s",
+                "context_rounds", "keep_alive", "glossary", "max_glossary_terms")
 
 # ---------------------------------------------------------------------------
 # 默认值迁移
@@ -292,6 +292,8 @@ class AppSettings(BaseModel):
     # 注意**不要**用 "none" 当"没配"：覆盖层里的字面量 "none" 会被当成真密钥发出去，
     # 换回一个 401，看起来像"密钥错了"，其实是"根本没配"。老文件里的 "none" 由迁移清掉。
     api_key: str = ""
+    # DeepSeek 官方端点默认直连（绕过系统代理），国内玩家开海外节点/加速器时可省 0.5~2s
+    direct_deepseek: bool = True
     temperature: float = 0.0
     top_p: float = 0.9
     max_tokens: int = 128
@@ -326,6 +328,7 @@ def defaults_from_config(cfg: Any) -> AppSettings:
         model=t.model,
         base_url=t.base_url,
         api_key=_clean_key(resolve_env(t.api_key or "")),
+        direct_deepseek=bool(getattr(t, "direct_deepseek", True)),
         temperature=t.temperature,
         top_p=t.top_p,
         max_tokens=min(int(t.max_tokens), 256),
@@ -424,6 +427,7 @@ def apply_to_config(cfg: Any, settings: AppSettings) -> Any:
             # 这里必须比"真假"更严格：settings 里默认的 "none" 是真值，直接用它会让
             # config.yaml 里配好的密钥永远用不上，还会把 "none" 当密钥发出去。
             "api_key": _effective_key(settings.api_key, cfg.translate.api_key) or "none",
+            "direct_deepseek": bool(settings.direct_deepseek),
             "model": settings.model,
             "temperature": settings.temperature,
             "top_p": settings.top_p,

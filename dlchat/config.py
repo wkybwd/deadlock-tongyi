@@ -54,6 +54,9 @@ class TranslateSection(BaseModel):
     #   auto = 不发这个字段（给别的 OpenAI 兼容端点用，免得被拒参）
     # 只对 DeepSeek 端点生效，其他端点（含本地 Ollama）一律不发。
     thinking: Literal["auto", "off"] = "off"
+    # DeepSeek 国内直连：默认绕过 Windows 系统代理（避免游戏加速器/海外代理节点把
+    # api.deepseek.com 绕到海外再回来，白增 0.8~2.5s 延迟）；海外/特殊网络可在设置页关闭。
+    direct_deepseek: bool = True
     # 本地 Ollama 的模型常驻时长。默认 5 分钟空闲就卸载，下次翻译要重新载入
     # （5~40 秒），游戏里表现为"隔一会儿第一条特别慢"。设长一点整局都常驻。
     # 只对本地地址生效（云端接口不认这个字段）。"-1" = 永不卸载。

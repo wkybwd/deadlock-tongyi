@@ -130,7 +130,7 @@ class FakeServer {
 }
 
 function makeSurface(clock, server, options = {}, sharedHud) {
-  const serial = options.serial || 1, handlers = new WeakMap(), messages = [], created = [];
+  const serial = options.serial || 1, handlers = (sharedHud && sharedHud._handlers) || new WeakMap(), messages = [], created = [];
   const scaleState = {
     x: options.scaleX !== undefined ? options.scaleX : (options.scale || 1),
     y: options.scaleY !== undefined ? options.scaleY : (options.scale || 1),
@@ -189,6 +189,7 @@ function makeSurface(clock, server, options = {}, sharedHud) {
     return value;
   }
   const hud = sharedHud || panel("Panel", null, "HUD");
+  hud._handlers = handlers;
   const contextPanel = panel("Panel", hud, options.teamId || (options.scope === "bubble" ? "CitadelHudTopBarChat" : "CitadelChat"));
   contextPanel.visible = !options.closedChat;
   if (options.scope !== "bubble") panel("TextEntry", contextPanel, "ChatInput");
@@ -240,7 +241,7 @@ check("early zero layout and UTF-8/LZSS round-trip", () => {
   const pending = send(surface, "translate", { text });
   clock.runUntil(() => pending.done);
   assert(pending.value.ok, JSON.stringify(pending.value)); assert.strictEqual(pending.value.translation, text); assert.strictEqual(pending.count, 1);
-  assert(surface.created.filter(x => x.type === "Image").length <= 34, "Image pool must remain bounded");
+  assert(surface.created.filter(x => x.type === "Image").length <= 66, "Image pool must remain bounded");
   const reads = server.requests.filter(x => x.path.endsWith("read.png"));
   assert(reads.every(x => x.query.nonce), "Every image read needs a cache-busting nonce");
   assert.strictEqual(new Set(reads.map(x => x.query.nonce)).size, reads.length, "Image read nonces must be unique");
@@ -368,7 +369,7 @@ check("pool stays bounded across repeated jobs and a fractional UI scale", () =>
     const pending = send(surface, "translate", { text: "pool-job-" + index }); clock.runUntil(() => pending.done);
     assert.strictEqual(pending.value.translation, "pool-job-" + index, JSON.stringify(pending.value));
   }
-  assert(surface.created.filter(x => x.type === "Image").length <= 34, "Repeated jobs must reuse the fixed image pool");
+  assert(surface.created.filter(x => x.type === "Image").length <= 66, "Repeated jobs must reuse the fixed image pool");
 });
 check("multi-resolution 480p to 4K, asymmetric scaling, floor/ceil rounding and jitter", () => {
   const cases = [
@@ -430,5 +431,107 @@ check("legacy 17x29 bridge on 1080p remains backward compatible", () => {
   assert(pending.value.ok, JSON.stringify(pending.value));
   assert.strictEqual(pending.value.translation, "兼容旧版桥");
   assert.strictEqual(surface.state.imageChannel.mode, "legacy");
+});
+check("layoutGrace recovers back to 0.05 after clean successes", () => {
+  const clock = new Clock(), server = new FakeServer(clock, { corruptOnce: true });
+  const surface = makeSurface(clock, server, { layoutDelay: 0.03 });
+  const first = send(surface, "translate", { text: "once-corrupt" });
+  clock.runUntil(() => first.done);
+  assert(first.value.ok);
+  assert(surface.state.imageChannel.layoutGrace >= 0.6);
+  for (const text of ["clean-1", "clean-2"]) {
+    const req = send(surface, "translate", { text });
+    clock.runUntil(() => req.done);
+    assert(req.value.ok);
+  }
+  assert.strictEqual(surface.state.imageChannel.layoutGrace, 0.05);
+});
+check("fast pipeline delivers compact translation under 0.35s on realistic layout delay", () => {
+  const clock = new Clock(), server = new FakeServer(clock, { translations: { "he is low, dive him": "他残血，冲他" } });
+  const surface = makeSurface(clock, server, { scale: 1440 / 1080, layoutDelay: 0.03, loadDelay: 0.01 });
+  // Pre-calibrate once (as done by initial health check)
+  const warmup = send(surface, "health", { view: "compact" });
+  clock.runUntil(() => warmup.done);
+  assert(warmup.value.ok);
+  const t0 = clock.time;
+  const req = send(surface, "translate", { text: "he is low, dive him", compact: true });
+  clock.runUntil(() => req.done);
+  const elapsed = clock.time - t0;
+  assert(req.value.ok && req.value.translation === "他残血，冲他");
+  assert(elapsed < 0.35, "Compact image transport took too long: " + elapsed.toFixed(3) + "s");
+});
+check("dedicated probeSlot prevents stale data slot size from corrupting recalibration", () => {
+  const clock = new Clock(), server = new FakeServer(clock);
+  const surface = makeSurface(clock, server, { scale: 1.0 });
+  const first = send(surface, "translate", { text: "seed-data" });
+  clock.runUntil(() => first.done);
+  assert(first.value.ok);
+  assert(surface.state.imageChannel.probeSlot && surface.state.imageChannel.probeSlot !== surface.state.imageChannel.slots[0]);
+  // Contaminate data slot 0 with a misleading 128x128 size and force recalibration
+  surface.state.imageChannel.slots[0].panel.contentwidth = 128;
+  surface.state.imageChannel.slots[0].panel.contentheight = 128;
+  surface.state.imageChannel.ready = false;
+  const second = send(surface, "translate", { text: "after-recal" });
+  clock.runUntil(() => second.done);
+  assert(second.value.ok, JSON.stringify(second.value));
+  assert.strictEqual(second.value.translation, "after-recal");
+  assert.strictEqual(Math.round(surface.state.imageChannel.unitX), 16);
+  assert.strictEqual(Math.round(surface.state.imageChannel.unitY), 16);
+});
+check("visible chat surface reclaims host ownership after lobby-match switch", () => {
+  const clock = new Clock(), server = new FakeServer(clock);
+  const lobby = makeSurface(clock, server, { serial: 1 });
+  const p1 = send(lobby, "health", { view: "compact" });
+  clock.runUntil(() => p1.done);
+  assert(p1.value.ok);
+  // Simulate another chat instance taking over the same host while lobby is hidden
+  lobby.contextPanel.visible = false;
+  const match = makeSurface(clock, server, { serial: 2 }, lobby.hud);
+  const p2 = send(match, "health", { view: "compact" });
+  clock.runUntil(() => p2.done);
+  assert(p2.value.ok);
+  assert(!lobby.state.imageChannel.ownsHost());
+  // Return to lobby: lobby becomes visible again and must reclaim ownership instead of staying red forever
+  lobby.contextPanel.visible = true;
+  const p3 = send(lobby, "health", { view: "compact" });
+  clock.runUntil(() => p3.done);
+  assert(p3.value.ok, JSON.stringify(p3.value));
+  assert(lobby.state.imageChannel.ownsHost());
+});
+check("missing key and cloud API errors show yellow warning dot instead of false green", () => {
+  const clock = new Clock(), server = new FakeServer(clock);
+  const surface = makeSurface(clock, server);
+  const dot = surface.contextPanel.FindChildTraverse("DLChatDot");
+  const origReq = server.request.bind(server);
+  let phase = "noKey";
+  server.request = (url, complete) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("start.png")) {
+      const id = parsed.searchParams.get("id");
+      const op = parsed.searchParams.get("op");
+      let result = { ok: true, keySet: true, translation: "ok" };
+      if (phase === "noKey" && op === "health") result = { ok: true, keySet: false };
+      else if (phase === "apiErr" && op === "translate") result = { ok: false, error: "API Key 无效或未设置" };
+      server.jobs.set(id, { id, op, payload: {}, result, starts: 1, rounds: 0 });
+      complete({ width: 16, height: 16 });
+      return;
+    }
+    origReq(url, complete);
+  };
+  const h1 = send(surface, "health", { view: "compact" });
+  clock.runUntil(() => h1.done);
+  assert(dot.HasClass("DLChatDotWarn") && !dot.HasClass("DLChatDotOk"), "Missing key must warn instead of false green");
+  phase = "ok";
+  const h2 = send(surface, "health", { view: "compact" });
+  clock.runUntil(() => h2.done);
+  assert(dot.HasClass("DLChatDotOk") && !dot.HasClass("DLChatDotWarn"), "Configured key must turn green");
+  phase = "apiErr";
+  const t1 = send(surface, "translate", { text: "mid no" });
+  clock.runUntil(() => t1.done);
+  assert(dot.HasClass("DLChatDotWarn") && !dot.HasClass("DLChatDotOk"), "Cloud API error must turn dot yellow");
+  phase = "ok";
+  const t2 = send(surface, "translate", { text: "mid no" });
+  clock.runUntil(() => t2.done);
+  assert(dot.HasClass("DLChatDotOk") && !dot.HasClass("DLChatDotWarn"), "Successful translation must restore green");
 });
 console.log("image_ipc_check: " + checks.length + " checks passed\n" + checks.map(x => "  ✓ " + x).join("\n"));

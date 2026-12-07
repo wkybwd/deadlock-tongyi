@@ -13,6 +13,12 @@
 
 从 [GitHub Releases](https://github.com/wkybwd/deadlock-tongyi/releases/latest) 下载最新版 `tongyi-players.zip`。这是 Windows 玩家安装包，包含翻译桥和游戏内 mod，**无需安装 Python**。
 
+`v0.4.2` 重要修复与提速：
+- **大幅降低翻译延迟（图片通道搬运提速 10 倍+）**：翻译回包剥离冗余设置字段（体积缩减 73%），升级 64 并行槽流水线（`start.png` 快速确认 + 单槽 60ms 就绪探测 + 50ms 自适应等待 / 20ms 轮询），并默认直连 DeepSeek 官方端点绕过系统代理绕路（可在设置页自由切换）。
+- **修复含 `-high` / `-h` / `-height` 等 Steam 启动选项时游戏打不开的问题**：重写启动器参数透传逻辑（不再误拦游戏自带开关，并自动纠正误写在 `%command%` 之前的参数），并在说明中明确已有启动选项须写在 `%command%` 后面。
+- **修复高并发下图片通道断连导致一直红灯的问题**：将翻译桥本地 TCP 监听队列由默认 `5` 扩容至 `128`（消除 Windows 下 32–96 并发导致的重传与 `WinError 10054` 断连），同步精简周期心跳体积、错峰启动三布局探测，并修复专用校准槽与大厅/对局切换后的宿主认领。
+- **消除“缺 Key / 云端报错仍亮绿灯”的误导**：未配置 API Key 或云端返回 401/402/网络错误时状态灯改为亮黄灯并在打开聊天框时主动提醒；发送翻译同时支持单字中文（如 `撤  `）与全角双空格触发。
+
 `v0.4.1` 重要修复：
 - **修复 2K / 4K / 720p 等非 1080p 分辨率下游戏内连不上翻译（红/灰灯）的问题**：升级图片尺寸通信通道为「`160×240` 实测自校准 + `16px` 大步长像素桶（`q16`）」与 32 槽并行传输，彻底免疫不同分辨率、窗口缩放与取整误差，并自动支持 `localhost` / `127.0.0.1` 回退。
 - 请务必**同步更新**本版 `tongyi_launch` 启动器与 DMM 里的 `tongyi-pak01_dir.vpk`，并在首次安装或游戏更新后通过 DMM 的 **Launch Modded** 启动一次以生效模组加载。
@@ -30,7 +36,7 @@
 ## 安装
 
 1. 将 ZIP 解压到普通文件夹，避免放在 `Program Files`。
-2. 双击 `tongyi_launch\START_HERE.bat`。脚本会把 Steam 启动选项复制到剪贴板；在 Steam 中打开「库 → Deadlock → 属性 → 启动选项」，按 `Ctrl+V` 粘贴。
+2. 双击 `tongyi_launch\START_HERE.bat`。脚本会把 Steam 启动选项复制到剪贴板；在 Steam 中打开「库 → Deadlock → 属性 → 启动选项」，按 `Ctrl+V` 粘贴。**如果你原本已有其他启动选项（如 `-novid -high`），必须把通译粘在最前面、原有参数留在 `%command%` 后面**（例如 `"D:\...\tongyi-launch.exe" %command% -novid -high`）。
 3. 安装 [Deadlock Mod Manager（DMM）](https://deadlockmods.app/)。在 **My Mods → 添加本地 mod** 中选择解压后的 `mod\tongyi-pak01_dir.vpk` 文件，再到「我的模组」里启用通译。
 4. 在 DMM 点击 **Launch Modded** 启动游戏，再在浏览器打开 [本机设置页](http://localhost:8791/settings)，配置 DeepSeek API Key（或切换本地 Ollama）、收发目标语言、气泡样式与翻译参数并保存。设置页只在游戏运行、翻译桥启动后可访问。
 

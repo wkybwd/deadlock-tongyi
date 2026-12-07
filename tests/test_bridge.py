@@ -217,6 +217,19 @@ class AppLogicTest(unittest.TestCase):
         self.assertEqual(r["detectedLanguage"], "en")
         self.assertTrue(r["translation"])
 
+        from dlchat.bridge.server import _api_result
+
+        compact_res, status = _api_result(
+            app, "/api/v1/translate", {},
+            {"text": "mid no", "sourceLanguage": "auto", "targetLanguage": "zh-Hans", "compact": True},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(compact_res["ok"])
+        self.assertEqual(compact_res["translation"], r["translation"])
+        self.assertNotIn("displayMode", compact_res)
+        self.assertNotIn("separator", compact_res)
+        self.assertLess(len(json.dumps(compact_res, ensure_ascii=False).encode("utf-8")), 96)
+
     def test_second_call_hits_cache(self):
         app = _app()
         app.translate("mid no", "auto", "zh-Hans")
@@ -291,6 +304,13 @@ class AppLogicTest(unittest.TestCase):
         self.assertTrue(h["sendEnabled"])
         blob = json.dumps(h, ensure_ascii=False)
         self.assertLess(len(blob), 700, f"health 涨到 {len(blob)} 字符了")
+
+        hc = app.health(compact=True)
+        self.assertTrue(hc["ok"])
+        self.assertTrue(hc["keySet"])
+        self.assertEqual(hc["bt"], "s5")
+        self.assertEqual(hc["separator"], " · ")
+        self.assertLess(len(json.dumps(hc, ensure_ascii=False)), 320)
 
     def test_gamenames_shape(self):
         g = _app().game_names()

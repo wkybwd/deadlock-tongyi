@@ -942,7 +942,7 @@ section("入口点", function () {
       && !!statusEl && String(statusEl.text).indexOf("已恢复") !== -1,
     "hints=" + JSON.stringify(onHints) + " status=" + (statusEl && statusEl.text));
 
-  // gg/wp 等通用短缩写不误触发发送翻译
+  // gg/wp 与单个 ASCII 字母不误触发发送翻译
   statusEl.text = "idle";
   chatInput.text = "gg   ";
   runCallbacks(6);
@@ -950,10 +950,16 @@ section("入口点", function () {
     String(statusEl.text) === "idle",
     "DLChatStatus=" + JSON.stringify(statusEl ? statusEl.text : null));
 
-  // 非中文任意语言 + 触发键也能触发发送翻译（对称任意语言发送）
-  chatInput.text = "au secours mid   ";
+  chatInput.text = "a  ";
   runCallbacks(6);
-  expect("入口点: 非中文任意语言 + 触发键也能进翻译（状态行应显示翻译中）",
+  expect("入口点: 单个 ASCII 字母 + 触发键不应误触发翻译",
+    String(statusEl.text) === "idle",
+    "DLChatStatus=" + JSON.stringify(statusEl ? statusEl.text : null));
+
+  // 单字中文 + 全角空格也能触发发送翻译（如“撤　　”）
+  chatInput.text = "撤\u3000\u3000";
+  runCallbacks(6);
+  expect("入口点: 单字中文 + 全角双空格也应触发发送翻译（状态行显示翻译中）",
     !!statusEl && String(statusEl.text).indexOf("翻译") !== -1,
     "DLChatStatus=" + JSON.stringify(statusEl ? statusEl.text : null));
   chatInput.text = "";

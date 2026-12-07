@@ -48,6 +48,10 @@ echo      / Launch Options
 echo.
 echo   %OPTS%
 echo.
+echo   IMPORTANT: If you ALREADY have Steam launch options (e.g. -novid -high),
+echo   put Tongyi FIRST and keep your old options AFTER %%command%%:
+echo      %OPTS% -novid -high
+echo.
 echo   (Path is generated for this folder: %~dp0)
 echo.
 echo STEP 2  API key
@@ -62,8 +66,10 @@ echo STEP 3  Play
 echo.
 echo   From now on just press Play in Steam. The translation
 echo   bridge starts with the game and closes when you quit.
-echo   In game, the dot next to the chat box is green when the
-echo   bridge is connected.
+echo   In game, the dot next to the chat box shows status:
+echo     green  = connected and ready
+echo     yellow = bridge connected, check API key / balance at :8791/settings
+echo     red    = bridge not connected (check Steam Launch Options / logs)
 echo.
 echo ------------------------------------------------------------
 echo  Notes

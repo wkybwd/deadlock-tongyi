@@ -50,16 +50,55 @@ class InstanceNameTest(unittest.TestCase):
 
 
 class ArgparseToleranceTest(unittest.TestCase):
-    """未知开关不能让启动器直接退出（Steam 经常会加开关）。"""
+    """未知开关与游戏常用开关（尤其是 -high / -h / -height）绝不能让启动器提前退出。"""
 
-    def test_unknown_flags_do_not_abort(self):
-        ap = argparse.ArgumentParser()
-        ap.add_argument("command", nargs="*")
-        ap.add_argument("--no-bridge", action="store_true")
-        args, extra = ap.parse_known_args(["game.exe", "-console", "--weird"])
-        self.assertTrue(args.command)
-        self.assertIn("-console", extra)
-        self.assertIn("--weird", extra)
+    def test_high_and_h_flags_pass_through_intact(self):
+        """Deadlock 玩家最常用的 -high / -w 1920 -h 1080 / -heapsize 必须原样透传。"""
+        cases = [
+            [r"C:\Steam\deadlock.exe", "-novid", "-high", "-dx11"],
+            [r"C:\Steam\deadlock.exe", "-w", "1920", "-h", "1080", "-fullscreen"],
+            [r"C:\Steam\deadlock.exe", "-height", "1440", "-heapsize", "2097152", "-hdr"],
+            [r"C:\Steam\deadlock.exe", "--c", "--p", "--no-bridge", "--config", "game.cfg"],
+        ]
+        for argv in cases:
+            with self.subTest(argv=argv):
+                args, cmd = launcher.parse_launcher_args(argv)
+                self.assertFalse(args.help)
+                self.assertFalse(args.no_bridge)
+                self.assertIsNone(args.config)
+                self.assertEqual(cmd, argv)
+
+    def test_launcher_own_flags_before_game_still_work(self):
+        args, cmd = launcher.parse_launcher_args(
+            ["--no-bridge", "--port", "8795", "--config=custom.yaml",
+             r"C:\Steam\deadlock.exe", "-high", "-console"]
+        )
+        self.assertTrue(args.no_bridge)
+        self.assertEqual(args.port, 8795)
+        self.assertEqual(args.config, "custom.yaml")
+        self.assertEqual(cmd, [r"C:\Steam\deadlock.exe", "-high", "-console"])
+
+    def test_game_flags_misplaced_before_command_are_auto_fixed(self):
+        """玩家把旧参数插在 tongyi-launch.exe 与 %command% 中间时，自动把 exe 提到首位。"""
+        argv = ["-novid", "-w", "1920", "+fps_max", "0",
+                r"D:\Steam\steamapps\common\Deadlock\game\bin\win64\deadlock.exe", "-high"]
+        args, cmd = launcher.parse_launcher_args(argv)
+        self.assertFalse(args.help)
+        self.assertEqual(
+            cmd,
+            [r"D:\Steam\steamapps\common\Deadlock\game\bin\win64\deadlock.exe",
+             "-novid", "-w", "1920", "+fps_max", "0", "-high"],
+        )
+
+    def test_standalone_help_only_triggers_without_game_command(self):
+        for flag in ("-h", "--help"):
+            args, cmd = launcher.parse_launcher_args([flag])
+            self.assertTrue(args.help)
+            self.assertEqual(cmd, [])
+        # 只要跟着数值/游戏路径（如 -h 1080 deadlock.exe），就按游戏参数透传
+        args2, cmd2 = launcher.parse_launcher_args(["-h", "1080", r"C:\dl\deadlock.exe"])
+        self.assertFalse(args2.help)
+        self.assertEqual(cmd2, [r"C:\dl\deadlock.exe", "-h", "1080"])
 
 
 class GameRunningTest(unittest.TestCase):

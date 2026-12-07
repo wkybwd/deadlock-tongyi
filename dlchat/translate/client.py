@@ -81,17 +81,21 @@ def describe_error(exc: BaseException) -> str:
     return text[:160]
 
 
-def build_http_client(base_url: str, timeout_s: float) -> httpx.AsyncClient | None:
-    """本地后端返回一个绕过系统代理的 httpx 客户端；云端返回 None（用默认行为）。
+def build_http_client(base_url: str, timeout_s: float,
+                      direct_deepseek: bool = True) -> httpx.AsyncClient | None:
+    """按端点决定是否绕过系统代理直连。
 
-    为什么必须这么做：Windows 上开着代理（例如 v2rayN 设了 127.0.0.1:10808）时，
-    httpx 只读 ProxyServer、**不读系统的"绕过代理"列表**，于是连 http://127.0.0.1:11434
-    这种本地 Ollama 请求也会被塞进代理，直接拿到 HTTP 503 —— 表现为"翻译后端连不上"，
-    非常难查。云端地址保持走代理（你可能正需要它）。
+    1) 本地后端（Ollama）：必须绕过系统代理，否则开着 v2rayN/Clash 时请求会被塞进代理报 503。
+    2) DeepSeek 官方端点：当 direct_deepseek=True（默认）时也绕过系统代理直连，避免国内玩家
+       挂海外代理/加速器把本该 0.4s 返回的国内接口绕到海外变成 2~3s；若处于必须走代理的
+       网络环境，可在浏览器设置页关闭「DeepSeek 直连」。
+    3) 其他海外云端端点（OpenAI/OpenRouter 等）：返回 None，保留系统代理行为。
     """
-    if not is_local_url(base_url):
-        return None
-    return httpx.AsyncClient(trust_env=False, timeout=timeout_s)
+    if is_local_url(base_url):
+        return httpx.AsyncClient(trust_env=False, timeout=timeout_s)
+    if direct_deepseek and is_deepseek_url(base_url):
+        return httpx.AsyncClient(trust_env=False, timeout=timeout_s)
+    return None
 
 # 小模型可能漏出来的控制符 / 特殊 token
 _CONTROL_RE = re.compile(r"<[｜|][^>]*[｜|]>|<\|[^|]*\|>|</?s>|<eos>|<pad>")
@@ -133,9 +137,12 @@ class ChatTranslator:
         # 否则游戏里只能看到一句笼统的"翻译失败"。
         self.last_error = ""
         if not data_only:
-            self._http_client = build_http_client(cfg.base_url, cfg.timeout_s)
+            direct_ds = bool(getattr(cfg, "direct_deepseek", True))
+            self._http_client = build_http_client(cfg.base_url, cfg.timeout_s,
+                                                  direct_deepseek=direct_ds)
             if self._http_client is not None:
-                logger.info("本地后端 %s：已绕过系统代理直连", cfg.base_url)
+                kind = "本地后端" if is_local_url(cfg.base_url) else "DeepSeek 直连"
+                logger.info("%s %s：已绕过系统代理直连", kind, cfg.base_url)
             self._client = AsyncOpenAI(
                 api_key=cfg.api_key or "none",
                 base_url=cfg.base_url,

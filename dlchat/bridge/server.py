@@ -900,7 +900,26 @@ class BridgeApp:
 
     # ---------- 元信息 ----------
 
-    def health(self) -> dict[str, Any]:
+    def health(self, compact: bool = False) -> dict[str, Any]:
+        # compact=True 专供游戏内图片通道周期心跳：只保留状态灯与渲染热同步必需字段，
+        # 把单次心跳的 PNG 请求量砍掉一半以上，同时保持 /api/v1/health 常规完整结构不变。
+        if compact:
+            return {
+                "ok": True,
+                "provider": self.settings.provider,
+                "keySet": is_key_set(self.settings),
+                "displayMode": self.settings.display_mode,
+                "showOriginal": self.settings.show_original_on_hover,
+                "outgoingMode": self.settings.outgoing_mode,
+                "rtl": self.settings.receive_target_lang,
+                "stl": self.settings.send_target_lang,
+                "receiveEnabled": self.settings.receive_enabled,
+                "sendEnabled": self.settings.send_enabled,
+                "trigger": self.settings.trigger,
+                "separator": separator_text(self.settings.separator),
+                "bt": encode_bubble_style(self.settings.bubble_theme,
+                                          self.settings.bubble_font_size),
+            }
         # provider 必须报**当前生效的**来源：以前写死 local:<config 里的模型>，
         # 切到云端后这一行就是假的，排查时会把人带偏。
         active = f"{self.settings.provider}:{self.settings.model}"
@@ -1416,10 +1435,36 @@ class _Handler(BaseHTTPRequestHandler):
         self._json(result, status)
 
 
+def _compact_translate_result(result: dict[str, Any]) -> dict[str, Any]:
+    """图片通道专用的极简翻译回包：剥离周期心跳已同步的 12 个 _ui_hints 字段。
+
+    一条 6 字中文译文带 _ui_hints 要 314 字节（q16 下需 10 轮图片），剥离后降到 ~84 字节
+    （1~2 轮），直接把图片通道搬运耗时砍掉 70%+。常规 HTTP /api/v1/translate 仍走全字段。
+    """
+    if not result.get("ok"):
+        out: dict[str, Any] = {"ok": False, "error": result.get("error", "translate_failed")}
+        if result.get("keySet") is False:
+            out["keySet"] = False
+        return out
+    out = {"ok": True, "translation": result.get("translation", "")}
+    if result.get("skipped"):
+        out["skipped"] = result["skipped"]
+    if result.get("truncated"):
+        out["truncated"] = True
+    return out
+
+
 def _api_result(app: BridgeApp, path: str, query: dict[str, list[str]], body: Any) -> tuple[Any, int]:
     """Execute the same API operation for JSON HTTP and asynchronous image jobs."""
     try:
         if path == "/api/v1/health":
+            payload = _Handler._body_from_query(query, body, path) or {}
+            want_compact = (
+                (isinstance(payload, dict) and payload.get("view") == "compact")
+                or (query.get("view") or [""])[0] == "compact"
+            )
+            if want_compact:
+                return app.health(compact=True), 200
             return app.health(), 200
         if path == "/api/v1/gamenames":
             return app.game_names(), 200
@@ -1449,6 +1494,8 @@ def _api_result(app: BridgeApp, path: str, query: dict[str, list[str]], body: An
                 str(payload.get("sourceLanguage") or "auto"),
                 str(payload.get("targetLanguage") or "zh-Hans"),
             )
+            if payload.get("compact"):
+                result = _compact_translate_result(result)
             return result, 200 if result.get("ok") else 502
         if path == "/api/v1/settings":
             payload = _Handler._body_from_query(query, body, path) or {}
@@ -1487,8 +1534,23 @@ def _api_result(app: BridgeApp, path: str, query: dict[str, list[str]], body: An
         return {"ok": False, "error": "internal_error"}, 500
 
 
-class _V6Server(ThreadingHTTPServer):
+class _V4Server(ThreadingHTTPServer):
+    """放大 TCP 监听队列，防止 v0.4.1 三布局并发图片请求撞上默认 listen(5) 触发重传/断连。"""
+
+    request_queue_size = 128
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+class _V6Server(_V4Server):
     address_family = socket.AF_INET6
+
+    def server_bind(self) -> None:
+        try:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        except OSError:
+            pass
+        super().server_bind()
 
 
 class BridgeServer:
@@ -1505,7 +1567,7 @@ class BridgeServer:
     def start(self) -> int:
         handler = type("_BoundHandler", (_Handler,), {"app": self.app,
                                                     "image_ipc": self.image_ipc})
-        for cls, host in ((ThreadingHTTPServer, "127.0.0.1"), (_V6Server, "::1")):
+        for cls, host in ((_V4Server, "127.0.0.1"), (_V6Server, "::1")):
             try:
                 srv = cls((host, self.port), handler)
             except OSError as e:

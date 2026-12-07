@@ -188,11 +188,152 @@ def wait_for_game(proc: subprocess.Popen, port: int = 0) -> int:
 def split_command(parsed: argparse.Namespace, extra: list[str]) -> list[str]:
     """把"位置参数 + 未知参数"合并成要启动的命令（保持顺序）。
 
-    单独拎出来是为了能离线测：这里是 Steam 那条链路上最容易出错的一环 ——
-    Steam 会把游戏路径和它自己的开关（-console、-novid…）一起塞进 %command%，
-    合并错了就是"点了开始游戏没反应"或"启动的是别的东西"。
+    保留旧函数签名兼容离线单测；现役入口使用 parse_launcher_args() 按前缀剥离自有参数，
+    彻底避免游戏参数（如 -high、-h 1080、--config）被 argparse 误拦截。
     """
     return list(parsed.command or []) + list(extra or [])
+
+
+def _looks_like_executable(token: str) -> bool:
+    """判断一个命令行词是否像 Windows 可执行文件路径（如 deadlock.exe）。"""
+    cleaned = (token or "").strip().strip('"').lower()
+    if not cleaned or cleaned.startswith(("-", "+")):
+        return False
+    return cleaned.endswith((".exe", ".bat", ".cmd", ".com"))
+
+
+def normalize_game_command(command: list[str]) -> list[str]:
+    """容错纠偏：玩家若误把旧参数插在 tongyi-launch.exe 与 %command% 中间，自动把 exe 挪到首位。
+
+    正常写法（推荐）是：
+        "D:\\...\\tongyi-launch.exe" %command% -novid -high
+    此时 command[0] 就是 deadlock.exe，直接原样返回。
+    若玩家误写成：
+        "D:\\...\\tongyi-launch.exe" -w 1920 +fps_max 0 %command%
+    Steam 传入的是 ["-w", "1920", "+fps_max", "0", "C:\\...\\deadlock.exe"]。
+    这里定位其中的游戏可执行文件并提到 command[0]，避免 Popen 报 WinError 2 导致游戏启动不了。
+    """
+    if len(command) <= 1 or _looks_like_executable(command[0]):
+        return list(command)
+    # 先优先匹配 deadlock.exe，其次匹配真实存在的 .exe，再退回任意 .exe 形态
+    idx: int | None = None
+    for i in range(1, len(command)):
+        if Path(command[i]).name.lower() == GAME_EXE:
+            idx = i
+            break
+    if idx is None:
+        for i in range(1, len(command)):
+            if _looks_like_executable(command[i]) and Path(command[i]).exists():
+                idx = i
+                break
+    if idx is None:
+        for i in range(1, len(command)):
+            if _looks_like_executable(command[i]):
+                idx = i
+                break
+    if idx is None:
+        return list(command)
+    reordered = [command[idx], *command[:idx], *command[idx + 1:]]
+    logger.warning(
+        "检测到游戏启动参数写在 %%command%% 之前，已自动把可执行文件调整到首位: %s",
+        reordered[0],
+    )
+    return reordered
+
+
+def parse_launcher_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, list[str]]:
+    """只解析排在游戏命令**前面**的启动器自有选项，其余参数原封不动透传给游戏。
+
+    为什么不能对整条 argv 调 argparse.parse_known_args：
+      1) argparse 默认 add_help=True，会把 Deadlock 玩家极常用的 `-high`、`-h 1080`、
+         `-height 1080`、`-heapsize`、`-hdr` 全按 `-h` 帮助参数拦截并 SystemExit(0)，
+         在无窗口 exe 下表现为"不弹窗报错但游戏完全启动不了"；
+      2) argparse 默认 allow_abbrev=True，会把 `--c...` / `--p...` 误判成 `--config` /
+         `--port` 缩写直接报错退出；
+      3) 任何写在 `%command%` 后面的参数都属于游戏本体，启动器绝不该动它们。
+    """
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    ns = argparse.Namespace(
+        config=None,
+        port=0,
+        no_bridge=False,
+        stay=False,
+        help=False,
+        command=[],
+    )
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok == "--":
+            i += 1
+            break
+        if tok == "--no-bridge":
+            ns.no_bridge = True
+            i += 1
+            continue
+        if tok == "--stay":
+            ns.stay = True
+            i += 1
+            continue
+        if tok == "--config":
+            if i + 1 < len(tokens):
+                ns.config = tokens[i + 1]
+                i += 2
+                continue
+            logger.warning("忽略缺少参数值的 --config")
+            i += 1
+            continue
+        if tok.startswith("--config="):
+            ns.config = tok.split("=", 1)[1] or None
+            i += 1
+            continue
+        if tok == "--port":
+            if i + 1 < len(tokens):
+                try:
+                    ns.port = int(tokens[i + 1])
+                except ValueError:
+                    logger.warning("忽略非法 --port 值: %r", tokens[i + 1])
+                i += 2
+                continue
+            logger.warning("忽略缺少参数值的 --port")
+            i += 1
+            continue
+        if tok.startswith("--port="):
+            raw_port = tok.split("=", 1)[1]
+            try:
+                ns.port = int(raw_port)
+            except ValueError:
+                logger.warning("忽略非法 --port 值: %r", raw_port)
+            i += 1
+            continue
+        # 仅当用户显式单独运行 `tongyi-launch-cli.exe -h` / `--help` 时才视为帮助，
+        # 只要后面跟着其他参数（如 `-h 1080 %command%`）就按游戏参数透传，绝不静默退出。
+        if tok in ("-h", "--help") and i == 0 and len(tokens) == 1:
+            ns.help = True
+            i += 1
+            continue
+        # 遇到第一个非启动器自有选项（通常是 Steam 展开的 deadlock.exe 或误置在前的游戏开关），
+        # 立刻停止解析，剩余参数按原顺序全部交给游戏。
+        break
+
+    command = normalize_game_command(tokens[i:])
+    ns.command = command
+    return ns, command
+
+
+def _print_help() -> None:
+    text = (
+        "usage: tongyi-launch [--config PATH] [--port PORT] [--no-bridge] [--stay] "
+        "[--] [command ...]\n\n"
+        "通译启动器：先起翻译桥，再原样启动游戏（供 Steam 启动选项使用）。\n"
+        "Steam 启动选项写法（原有选项放在 %command% 后面）：\n"
+        '  "D:\\...\\tongyi-launch.exe" %command% -novid -high\n'
+    )
+    if sys.stdout is not None:
+        try:
+            sys.stdout.write(text)
+        except OSError:
+            pass
 
 
 def use_bundled_ca() -> str:
@@ -222,26 +363,13 @@ def use_bundled_ca() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(
-        prog="tongyi-launch",
-        description="通译启动器：先起翻译桥，再启动游戏（给 Steam 启动选项用）")
-    ap.add_argument("command", nargs="*",
-                    help="要启动的游戏命令；Steam 里写 %%command%%")
-    ap.add_argument("--config", default="config.yaml")
-    ap.add_argument("--port", type=int, default=0, help="默认取 config.yaml 的 bridge.port")
-    ap.add_argument("--no-bridge", action="store_true",
-                    help="只启动游戏，不起桥（排查用）")
-    ap.add_argument("--stay", action="store_true",
-                    help="没有给游戏命令时也保持运行（只起桥，Ctrl+C 退出）")
-    # parse_known_args：Steam 会把它自己的一些开关（-console、-novid…）也塞进 %command%，
-    # 用严格的 parse_args 会因为"未知参数"直接报错退出 —— 那就变成"点了开始游戏没反应"。
-    args, extra = ap.parse_known_args(argv)
-    if extra:
-        logger.info("透传未知参数（Steam/游戏自己的开关）: %s", extra)
-    # 位置参数与未知参数按原样拼回去（保持顺序），再交给游戏
-    command = split_command(args, extra)
-
+    # 必须先建日志：无窗口 exe 没有 stdout，如果参数解析阶段出错，日志是唯一排查线索。
     log_file = setup_logging()
+    args, command = parse_launcher_args(argv)
+    if args.help:
+        _print_help()
+        return 0
+
     logger.info("=" * 60)
     logger.info("dlchat 启动器启动。command=%s", command or "(空)")
     # 必须在任何 httpx 客户端建立之前设置（桥和预热都会建）

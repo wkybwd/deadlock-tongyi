@@ -938,6 +938,14 @@ PAGE = r"""<!DOCTYPE html>
               </div>
             </div>
 
+            <div id="direct_deepseek_field" class="setting-row clickable" data-toggle="direct_deepseek" style="margin:14px -18px -16px;padding:13px 18px;border-top:1px solid var(--border-subtle);border-bottom:0">
+              <div class="row-info">
+                <div class="row-title">直连 DeepSeek（绕过系统代理）<span class="pill ok">低延迟推荐</span></div>
+                <div class="row-desc">避免海外代理/加速器绕路导致翻译延迟暴增；如你的网络必须经代理才能访问 DeepSeek 再关闭</div>
+              </div>
+              <div class="row-ctrl"><div class="switch"></div></div>
+            </div>
+
             <div id="keep_alive_field" class="hidden" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
               <div>
                 <div class="row-title">本地模型常驻显存 (keep_alive)</div>
@@ -1670,7 +1678,7 @@ PAGE = r"""<!DOCTYPE html>
   };
   var DEFAULT_DEEPSEEK_MODELS = ["deepseek-flash", "deepseek-v4-pro"];
   var FORM_KEYS = [
-    "provider", "base_url", "model",
+    "provider", "base_url", "model", "direct_deepseek",
     "receive_enabled", "send_enabled", "glossary", "show_original_on_hover",
     "receive_target_lang", "display_mode", "outgoing_mode", "send_target_lang",
     "separator", "trigger", "context_rounds", "keep_alive",
@@ -1682,6 +1690,7 @@ PAGE = r"""<!DOCTYPE html>
     provider: "deepseek",
     base_url: "https://api.deepseek.com/v1",
     model: "deepseek-flash",
+    direct_deepseek: true,
     receive_enabled: true,
     send_enabled: true,
     glossary: true,
@@ -1918,11 +1927,12 @@ PAGE = r"""<!DOCTYPE html>
       ? "下拉选择本机 Ollama 已安装模型，可点右侧「刷新模型」同步"
       : "DeepSeek 官方现役模型可直接下拉选择";
     renderModelSelect();
-    // 本地模式完全隐藏 API Key 访问凭证区
+    // 本地模式完全隐藏 API Key 与 DeepSeek 直连开关
     $("key_section").classList.toggle("hidden", isLocal);
+    $("direct_deepseek_field").classList.toggle("hidden", isLocal);
     $("keep_alive_field").classList.toggle("hidden", !isLocal);
 
-    ["receive_enabled", "send_enabled", "glossary", "show_original_on_hover"].forEach(function (k) {
+    ["direct_deepseek", "receive_enabled", "send_enabled", "glossary", "show_original_on_hover"].forEach(function (k) {
       var row = document.querySelector('[data-toggle="' + k + '"]');
       if (row) row.classList.toggle("on", !!state[k]);
     });
@@ -2029,6 +2039,7 @@ PAGE = r"""<!DOCTYPE html>
     var meta = state.providersMeta[state.provider] || {};
     state.base_url = data.base_url || (data.resource && data.resource.baseUrl) || meta.base_url || "";
     state.model = data.model || (meta.models && meta.models[0]) || "deepseek-flash";
+    state.direct_deepseek = data.direct_deepseek !== false;
     state.receive_enabled = data.receive_enabled !== false;
     state.send_enabled = data.send_enabled !== false;
     state.glossary = data.glossary !== false;
@@ -2119,6 +2130,7 @@ PAGE = r"""<!DOCTYPE html>
       provider: state.provider,
       base_url: $("base_url").value.trim(),
       model: $("model").value.trim(),
+      direct_deepseek: state.direct_deepseek,
       receive_enabled: state.receive_enabled,
       send_enabled: state.send_enabled,
       glossary: state.glossary,
