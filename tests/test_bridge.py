@@ -989,6 +989,10 @@ class HttpProtocolTest(_RestoringSettingsTest):
         self.assertIn("API Key 未配置", diag0["issues"])
         self.assertTrue(any("尚未连接" in x for x in diag0["issues"]), diag0["issues"])
 
+        # 之前因缺 Key 留下的报错，在保存新 Key 重载客户端后必须立即清空，不再滞留在自检里
+        self.app._record_error("API Key 无效或未设置（在 http://localhost:8791/settings 里填）")
+        self.assertIn("API Key 无效或未设置", self.app.diagnostics_view()["lastError"])
+
         secret = "sk-supersecretvalue987654321"
         self.app.update_settings({"provider": "deepseek", "api_key": secret, "receive_enabled": False})
         self.app.health(compact=True, mod_version="tongyi-mod/0.4.1")
@@ -997,6 +1001,8 @@ class HttpProtocolTest(_RestoringSettingsTest):
         self.assertNotIn(secret, d1)
         self.assertNotIn("supersecret", d1)
         diag1 = json.loads(d1)
+        self.assertEqual(diag1["lastError"], "")
+        self.assertFalse(any("最近报错" in x for x in diag1["issues"]), diag1["issues"])
         self.assertTrue(diag1["keySet"])
         self.assertTrue(diag1["keyStatus"].startswith("已配置"), diag1["keyStatus"])
         self.assertEqual(diag1["modVersion"], "0.4.1")

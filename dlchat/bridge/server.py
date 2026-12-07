@@ -863,6 +863,8 @@ class BridgeApp:
         self.settings = new
         if model_changed:
             self._rebuild_translator()
+        elif is_reset:
+            self._clear_error()
 
         # 落盘并**当场回读校验**：设置这种"用户以为存住了"的东西，
         # 不允许出现"接口说成功、磁盘上没有"的静默失败。
@@ -901,6 +903,7 @@ class BridgeApp:
             self.translator = old
             return
         self.cache = TranslationCache(max_size=2048)
+        self._clear_error()
         # 模型清单缓存也要作废：它按来源缓存，换了来源还留着旧来源的列表，
         # 面板上就会列出"选了必然报错"的模型名。
         self._models_cache = (0.0, [])
