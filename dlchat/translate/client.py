@@ -13,19 +13,19 @@ import logging
 import re
 import time
 from collections import deque
+from dataclasses import dataclass, field
 from typing import AsyncIterator
 from urllib.parse import urlsplit
 
 import httpx
 from openai import AsyncOpenAI
 
+from . import callouts
 from ..chat.glossary import Glossary
 from ..config import TranslateSection
-from .prompt import build_messages, is_receive_direction, target_of
+from .prompt import MAX_HINT_TERMS, build_messages, is_receive_direction, target_of
 
 logger = logging.getLogger(__name__)
-
-_LATIN_RE = re.compile(r"[A-Za-z]")
 
 # 本地后端地址（这些要走直连，绕开系统代理）
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
@@ -101,7 +101,9 @@ def build_http_client(base_url: str, timeout_s: float,
 _CONTROL_RE = re.compile(r"<[｜|][^>]*[｜|]>|<\|[^|]*\|>|</?s>|<eos>|<pad>")
 # 模型把提示词里的 "TERMS: a=b; c=d" / "LOCKED: ..." 那行当正文抄进译文了
 # （实测 1.8B 会这样）
-_TERMS_LEAK_RE = re.compile(r"^\s*(?:TERMS|LOCKED)\s*[:：].*$", re.I | re.M)
+_TERMS_LEAK_RE = re.compile(
+    r"^\s*(?:(?:TERMS|LOCKED)\s*[:：]|KEEP\s*[:：]\s*<KEEP_[A-Z]+>\s*=).*$", re.I | re.M,
+)
 # 连同 LOCKED 下面那句中文说明一起吃掉（模型偶尔会连着抄）
 _LOCKED_NOTE_RE = re.compile(r"^\s*（LOCKED[^）]*）\s*$", re.M)
 # 模型爱加的前缀
@@ -119,6 +121,17 @@ _REFUSAL_RE = re.compile(
     r"|(?:help|assist|comply) with (?:that\b|(?:this|your|the) request\b))",
     re.I,
 )
+
+
+@dataclass
+class TranslationResult:
+    """一条请求独享的最终结果和诊断。缓存和游戏回包不保存提示内容。"""
+    clean: str = ""
+    error: str = ""
+    method: str = ""
+    terms: list[tuple[str, str]] = field(default_factory=list)
+    locked: list[tuple[str, str]] = field(default_factory=list)
+    kept: list[str] = field(default_factory=list)
 
 
 class ChatTranslator:
@@ -155,135 +168,67 @@ class ChatTranslator:
 
     async def translate(self, text: str, direction: str,
                         source_lang: str = "en") -> AsyncIterator[str]:
-        """流式翻译；调用方拼接 token 即可。
+        """流式调用保留原 token 接口，结束后可以读 last_clean。"""
+        result = TranslationResult()
+        async for token in self._translate(text, direction, source_lang, result):
+            yield token
+        self.last_clean, self.last_error = result.clean, result.error
 
-        source_lang 只影响 system 提示词的选择（英/俄各一套），
-        不影响方向判定 —— 方向由桥按 target 决定。
-        """
+    async def translate_one(self, text: str, direction: str,
+                            source_lang: str = "en", *,
+                            trace: TranslationResult | None = None) -> tuple[str, str]:
+        """单条和批量共用同一条流水线，结果不依赖并发请求共享的 last_*。"""
+        result = trace if trace is not None else TranslationResult()
+        async for _ in self._translate(text, direction, source_lang, result):
+            pass
+        return result.clean, result.error
+
+    async def translate_full(self, text: str, direction: str,
+                             source_lang: str = "en") -> str:
+        """非流式便捷接口，保留 last_clean 和 last_error 供旧调用方读取。"""
+        clean, error = await self.translate_one(text, direction, source_lang)
+        self.last_clean, self.last_error = clean, error
+        return clean
+
+    async def _translate(self, text: str, direction: str, source_lang: str,
+                         result: TranslationResult) -> AsyncIterator[str]:
         text = (text or "").strip()
-        self.last_error = ""
         if not text:
             return
-
         exact = self._exact(text, direction)
         if exact is not None:
+            result.method, result.clean = "direct", exact
             yield exact
             return
 
         prepared, stash, locked = self._prepare(text, direction, source_lang)
-        # 俚语替换后整句已经没有拉丁字母（ty / b b b / gg / thx 这类）：
-        # 该翻的都在词典里翻好了，直接返回，省一次模型调用，
-        # 也避免模型把替换后的"谢谢"又翻成"没事"这种莫名其妙的结果。
-        # ⚠ 仅对英文源语言且目标是简体中文生效：非拉丁文字本来就没有拉丁字母，
-        # 不加 source_lang 判断会把整句外语原文原封不动当"直译结果"吐回去！
-        if (target_of(direction) == "zh"
-                and (source_lang or "en").lower().startswith("en")
-                and not _LATIN_RE.search(prepared)):
+        result.kept = list(stash.values())
+        # 只允许确实改写过的英文短句就地返回。俄/日/韩等本来也没有拉丁字母。
+        if (stash or locked) and not self.glossary.has_untranslated_words(prepared, stash):
             done = re.sub(r"\s{2,}", " ", self.glossary.restore(prepared, stash)).strip()
+            done = re.sub(r"(?<=[\u4e00-\u9fff]) +(?=[\u4e00-\u9fff])", "", done)
             if done:
-                logger.debug("整句由词典直译: %r -> %r", text, done)
+                result.method, result.clean = "dictionary", done
                 yield done
                 return
 
         terms = self._hints_for(prepared, direction, locked)
+        result.method = "model"
+        result.locked = locked[:MAX_HINT_TERMS]
+        result.terms = terms
         messages = build_messages(
-            prepared, direction, terms,
-            keep_all=self.glossary.keep,
+            callouts.with_keep_hint(prepared, stash), direction, terms,
+            keep_all=self.glossary.keep if self.cfg.glossary else [],
             history=self._history_for(direction),
             extra=self.cfg.system_extra,
-            locked=locked,
+            locked=result.locked,
             source_lang=source_lang,
+            glossary_enabled=self.cfg.glossary,
         )
 
-        result = ""
-        for attempt in range(self.cfg.max_retries + 1):
-            result = ""
-            try:
-                await self._rate_limit()
-                stream = await self._client.chat.completions.create(
-                    model=self.cfg.model,
-                    messages=messages,
-                    temperature=self.cfg.temperature,
-                    top_p=self.cfg.top_p,
-                    max_tokens=self.cfg.max_tokens,
-                    stream=True,
-                    extra_body=self._extra_body(),
-                )
-                async for chunk in stream:
-                    if not chunk.choices:
-                        continue
-                    delta = chunk.choices[0].delta
-                    piece = getattr(delta, "content", None)
-                    if piece:
-                        result += piece
-                        yield piece
-            except Exception as e:  # noqa: BLE001
-                detail = describe_error(e)
-                self.last_error = detail
-                logger.warning("翻译失败(第 %d 次): %s", attempt + 1, detail)
-                # 配置类错误（key 错/欠费/限流）重试没有意义：同一秒再发一次还是同样的
-                # 结果，只是把等待时间堆起来。只有网络抖动和空译文才值得重试。
-                if getattr(e, "status_code", None) in (400, 401, 402, 403):
-                    return
-                # 超时不重试：这种超时基本都是"模型没在显存里"或"被游戏挤到 CPU"，
-                # 重试等于把同一次生成再排一遍（下一次同样会超时），只会把
-                # 36 秒的等待堆起来、还让游戏里的玩家以为功能坏了。
-                if "timeout" in type(e).__name__.lower() or "timed out" in str(e).lower():
-                    return
-                if attempt < self.cfg.max_retries:
-                    await asyncio.sleep(0.4 * (attempt + 1))
-                    continue
-                return
-
-            cleaned = self._postprocess(result, stash, direction, text)
-            if cleaned:
-                self._remember(direction, text, cleaned)
-                # 清洗后可能与流式 token 不完全一致（去掉引号/控制符/恢复占位符），
-                # 调用方用 translate_full 时以这里的最终值为准。
-                self.last_clean = cleaned
-                return
-            logger.warning("空译文(第 %d 次): %r", attempt + 1, text)
-            if attempt < self.cfg.max_retries:
-                await asyncio.sleep(0.4 * (attempt + 1))
-
-    async def translate_one(self, text: str, direction: str,
-                            source_lang: str = "en") -> tuple[str, str]:
-        """并发安全的单条翻译，返回 (译文, 错误详情)。
-
-        所有中间状态都放在局部变量中，供 /api/v1/translate_batch 在同一事件循环内
-        通过 asyncio.gather() 并发执行，不会相互踩踏 self.last_clean / self.last_error。
-        """
-        text = (text or "").strip()
-        if not text:
-            return "", ""
-
-        exact = self._exact(text, direction)
-        if exact is not None:
-            return exact, ""
-
-        prepared, stash, locked = self._prepare(text, direction, source_lang)
-        if (target_of(direction) == "zh"
-                and (source_lang or "en").lower().startswith("en")
-                and not _LATIN_RE.search(prepared)):
-            done = re.sub(r"\s{2,}", " ", self.glossary.restore(prepared, stash)).strip()
-            if done:
-                logger.debug("整句由词典直译: %r -> %r", text, done)
-                return done, ""
-
-        terms = self._hints_for(prepared, direction, locked)
-        messages = build_messages(
-            prepared, direction, terms,
-            keep_all=self.glossary.keep,
-            history=self._history_for(direction),
-            extra=self.cfg.system_extra,
-            locked=locked,
-            source_lang=source_lang,
-        )
-
-        err_detail = ""
         for attempt in range(self.cfg.max_retries + 1):
             raw = ""
-            err_detail = ""
+            result.error = ""
             try:
                 await self._rate_limit()
                 stream = await self._client.chat.completions.create(
@@ -298,65 +243,34 @@ class ChatTranslator:
                 async for chunk in stream:
                     if not chunk.choices:
                         continue
-                    delta = chunk.choices[0].delta
-                    piece = getattr(delta, "content", None)
+                    piece = getattr(chunk.choices[0].delta, "content", None)
                     if piece:
                         raw += piece
+                        yield piece
             except Exception as e:  # noqa: BLE001
-                err_detail = describe_error(e)
-                self.last_error = err_detail
-                logger.warning("翻译失败(第 %d 次): %s", attempt + 1, err_detail)
-                if getattr(e, "status_code", None) in (400, 401, 402, 403):
-                    return "", err_detail
+                result.error = describe_error(e)
+                logger.warning("翻译失败(第 %d 次): %s", attempt + 1, result.error)
+                if getattr(e, "status_code", None) in (400, 401, 402, 403, 429):
+                    return
                 if "timeout" in type(e).__name__.lower() or "timed out" in str(e).lower():
-                    return "", err_detail
-                if attempt < self.cfg.max_retries:
-                    await asyncio.sleep(0.4 * (attempt + 1))
-                    continue
-                return "", err_detail
-
-            cleaned = self._postprocess(raw, stash, direction, text,
-                                        source_lang=source_lang)
-            if cleaned:
-                self._remember(direction, text, cleaned)
-                self.last_clean = cleaned
-                return cleaned, ""
-            logger.warning("空译文(第 %d 次): %r", attempt + 1, text)
+                    return
+            else:
+                cleaned = self._postprocess(raw, stash, direction, text,
+                                            source_lang=source_lang, terms=terms)
+                if cleaned:
+                    self._remember(direction, text, cleaned)
+                    result.clean = cleaned
+                    return
+                logger.warning("空译文(第 %d 次): %r", attempt + 1, text)
             if attempt < self.cfg.max_retries:
                 await asyncio.sleep(0.4 * (attempt + 1))
 
-        if not err_detail and is_deepseek_url(self.cfg.base_url):
+        if not result.error and is_deepseek_url(self.cfg.base_url):
             if getattr(self.cfg, "thinking", "auto") != "off":
-                err_detail = ("模型只输出了思考过程，没有译文："
-                              "把 config.yaml 的 translate.thinking 设成 off")
+                result.error = ("模型只输出了思考过程，没有译文："
+                                "把 config.yaml 的 translate.thinking 设成 off")
             else:
-                err_detail = "模型返回空译文（换一个模型试试）"
-        if err_detail:
-            self.last_error = err_detail
-        return "", err_detail
-
-    async def translate_full(self, text: str, direction: str,
-                             source_lang: str = "en") -> str:
-        """非流式便捷接口，返回清洗后的最终译文。"""
-        self.last_clean = ""
-        self.last_error = ""
-        buf = ""
-        self._last_direction = direction
-        self._last_source_lang = source_lang
-        async for token in self.translate(text, direction, source_lang):
-            buf += token
-        out = self.last_clean or self._postprocess(buf, {}, direction, text,
-                                                   source_lang=source_lang)
-        # 一个字都没产出、而且请求也没报错 —— 最可能是模型把整段输出都当成了思考
-        # （DeepSeek 思维链走 reasoning_content，不进 content）。给个能照着修的提示，
-        # 而不是让调用方只看到"空译文"。
-        if not out and not self.last_error and is_deepseek_url(self.cfg.base_url):
-            if getattr(self.cfg, "thinking", "auto") != "off":
-                self.last_error = ("模型只输出了思考过程，没有译文："
-                                   "把 config.yaml 的 translate.thinking 设成 off")
-            else:
-                self.last_error = "模型返回空译文（换一个模型试试）"
-        return out
+                result.error = "模型返回空译文（换一个模型试试）"
 
     def reset_context(self, direction: str | None = None) -> None:
         if direction is None:
@@ -367,10 +281,11 @@ class ChatTranslator:
     async def prewarm(self) -> bool:
         """预热：让 Ollama 把模型载入显存，避免第一条消息等好几秒。"""
         try:
-            await self.translate_full("gg", "en->zh")
+            # gg 在术语开启时会直接走保留词路径，不能用它验证本地模型是否已加载。
+            out = await self.translate_full("hello there", "en->zh")
             self.reset_context()
-            self._ready = True
-            return True
+            self._ready = bool(out)
+            return self._ready
         except Exception as e:  # noqa: BLE001
             logger.warning("翻译后端预热失败: %s", e)
             return False
@@ -420,9 +335,9 @@ class ChatTranslator:
         return extra or None
 
     def _exact(self, text: str, direction: str) -> str | None:
-        if not self.cfg.exact_match:
+        if not self.cfg.glossary or not self.cfg.exact_match:
             return None
-        hit = self.glossary.exact_phrase(text, direction)
+        hit = self.glossary.exact_name(text, direction) or self.glossary.exact_phrase(text, direction)
         if hit:
             logger.debug("短语直译命中: %r -> %r", text, hit)
         return hit
@@ -431,9 +346,11 @@ class ChatTranslator:
                  source_lang: str = "en") -> tuple[str, dict[str, str],
                                                    list[tuple[str, str]]]:
         """译前改写。返回 (改写后文本, 占位符表, 已预先译好的词表)。"""
-        if (target_of(direction) == "zh"
+        if (self.cfg.glossary and target_of(direction) == "zh"
                 and (source_lang or "en").lower().startswith("en")):
             return self.glossary.apply_slang(text)
+        if self.cfg.glossary and callouts.chinese_to_english(direction, source_lang):
+            text = callouts.normalize_durations(text)
         return text, {}, []
 
     def _hints_for(self, prepared: str, direction: str,
@@ -448,13 +365,18 @@ class ChatTranslator:
         以前这里只查术语表，而正文已经被改写 —— 结果最该锁术语的那些短句
         （"push mid and get urn"）一条 TERMS 都拿不到。
         """
-        limit = max(int(self.cfg.max_glossary_terms), 0)
+        if not self.cfg.glossary:
+            return []
+        limit = min(max(int(self.cfg.max_glossary_terms), 0), MAX_HINT_TERMS)
         if not limit:
             return []
         taken = {src.lower() for src, _ in locked}
         out: list[tuple[str, str]] = []
-        for src, dst in self.glossary.terms_for(prepared, direction,
+        lookup = callouts.hero_context(prepared) if direction in ("zh->en", "in->en") else prepared
+        for src, dst in self.glossary.terms_for(lookup, direction,
                                                 limit=limit + len(taken)):
+            if lookup != prepared and src not in prepared:
+                continue
             if src.lower() in taken:
                 continue
             taken.add(src.lower())
@@ -492,7 +414,8 @@ class ChatTranslator:
             self._last_request = time.monotonic()
 
     def _postprocess(self, raw: str, stash: dict[str, str], direction: str,
-                     source: str = "", source_lang: str = "en") -> str:
+                     source: str = "", source_lang: str = "en",
+                     terms: list[tuple[str, str]] | None = None) -> str:
         text = _CONTROL_RE.sub("", raw or "").strip()
         text = _TERMS_LEAK_RE.sub("", text).strip()   # 去掉被抄进来的 TERMS/LOCKED 行
         text = _LOCKED_NOTE_RE.sub("", text).strip()
@@ -500,6 +423,8 @@ class ChatTranslator:
         text = text.strip(_QUOTE_CHARS).strip()
         text = re.sub(r"\s*\n+\s*", " ", text)
         text = re.sub(r"[ \t]{2,}", " ", text).strip()
+        if terms and self.cfg.glossary:
+            text = self.glossary.localize_names(text, direction, terms)
         if stash:
             text = self.glossary.restore(text, stash)
         if not text:
@@ -515,4 +440,6 @@ class ChatTranslator:
             logger.warning("译文疑似未翻译（无汉字，源语言 %s），丢弃: %r",
                            source_lang, text[:60])
             return ""
+        if self.cfg.glossary and callouts.chinese_to_english(direction, source_lang):
+            text = callouts.restore_duration(source, text)
         return text

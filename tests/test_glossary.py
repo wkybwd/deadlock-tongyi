@@ -57,7 +57,7 @@ class GlossaryTest(unittest.TestCase):
     def test_slang_ledger_prefers_longest_term(self):
         """"mid boss" 命中后不该再记一条 "mid=中路" 把长词的意思顶掉。
 
-        slang.json 里既有 "mid boss"（中路BOSS）也有 "mid"（中路），
+        slang.json 里既有 "mid boss"（大怪）也有 "mid"（中路），
         按长度倒序替换后账本里只能留长的那条 —— 否则提示词会自相矛盾。
         """
         _out, _stash, locked = self.g.apply_slang("mid boss is up")
@@ -139,7 +139,9 @@ class ZhTermNoiseTest(unittest.TestCase):
         self.assertIn("抱团", self._terms("抱团上"))
         self.assertIn("越塔", self._terms("越塔"))
         self.assertIn("别送了", self._terms("别送了"))
-        self.assertIn("魂瓮", self._terms("魂瓮要没了"))
+        self.assertIn("魂瓮", self._terms("魂瓮在这"))
+        self.assertEqual(self._terms("魂瓮要没了"), {"魂瓮要没了"})
+        self.assertEqual(self._terms("魂瓮要没了，快拿魂瓮"), {"魂瓮要没了", "魂瓮"})
         self.assertIn("中路", self._terms("中路来人"))
 
     def test_longest_match_wins_no_duplicate(self):

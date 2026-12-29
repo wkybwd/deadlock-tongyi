@@ -55,10 +55,10 @@ from urllib.parse import parse_qs, urlparse
 
 from .. import __version__ as APP_VERSION
 from .. import paths
-from ..chat.glossary import Glossary
+from ..chat.glossary import Glossary, contains_word
 from ..config import Config
 from ..settings import (MODEL_FIELDS, PROVIDERS, TARGET_LANG_CHOICES, AppSettings,
-                        apply_to_config, effective_view, is_key_set, key_status_label,
+                        apply_to_config, defaults_from_config, effective_view, is_key_set, key_status_label,
                         load_settings, provider_label, provider_models, reset_settings,
                         save_settings, separator_text, settings_path)
 from .settings_page import PAGE as SETTINGS_PAGE
@@ -66,7 +66,7 @@ from .image_ipc import (IPCError, ImageIPC, MAX_FRAME, MAX_PARTS,
                         Q16_PROBE_UNITS, Q16_START_UNITS, Q16_STEP,
                         png_bytes, q16_png_dims, validate_id)
 from ..translate.cache import TranslationCache
-from ..translate.client import ChatTranslator, describe_error
+from ..translate.client import ChatTranslator, TranslationResult, describe_error
 from ..translate.prompt import is_receive_direction, normalize_target, target_of
 
 logger = logging.getLogger(__name__)
@@ -310,7 +310,9 @@ class BridgeApp:
         self.translator = ChatTranslator(
             apply_to_config(cfg, self.settings).translate, self.glossary)
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._loop_thread: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._runtime_lock = threading.Lock()
         self.stats = {"requests": 0, "cache_hits": 0, "errors": 0}
         self.app_version: str = APP_VERSION
         self.port: int = int(getattr(getattr(cfg, "bridge", None), "port", DEFAULT_PORT) or DEFAULT_PORT)
@@ -318,7 +320,8 @@ class BridgeApp:
         self.port_auto_switched: bool = False
         self.last_error: str = ""
         self.last_error_at: float = 0.0
-        self._settings_rev: int = 1
+        # 重启桥时也使仍在运行的游戏端丢弃上一版的渲染设置和术语译文。
+        self._settings_rev = time.time_ns() // 1_000_000
         self._mod_version: str = ""
         self._mod_last_seen: float = 0.0
         # 游戏侧（Panorama JS）没法直接看 console，于是把诊断信息 POST 到 /api/v1/log，
@@ -350,11 +353,9 @@ class BridgeApp:
         self.last_error_at = 0.0
 
     def warm_cache(self) -> int:
-        """把词典整句直接灌进缓存：这些命中就是 0ms，不用等模型。
-
-        · phrases.json（英→中，118 条聊天轮盘/快捷语）
-        · phrases_zh.json（中→英，50 条中文常用语）
-        """
+        """仅在启用术语和整句直译时预热，避免关掉术语后继续命中本地整句。"""
+        if not self.settings.glossary or not self.cfg.translate.exact_match:
+            return 0
         count = 0
         for en, zh in self.glossary.phrases.items():
             self.cache.put(en, "en->zh", zh)
@@ -378,10 +379,22 @@ class BridgeApp:
             asyncio.set_event_loop(loop)
             self._loop = loop
             ready.set()
-            loop.run_forever()
+            try:
+                loop.run_forever()
+            finally:
+                pending = asyncio.all_tasks(loop)
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+                loop.run_until_complete(loop.shutdown_asyncgens())
+                loop.close()
 
-        threading.Thread(target=_run, daemon=True, name="bridge-loop").start()
-        ready.wait(5)
+        with self._runtime_lock:
+            if self._loop is None:
+                self._loop_thread = threading.Thread(target=_run, daemon=True, name="bridge-loop")
+                self._loop_thread.start()
+                ready.wait(5)
 
     def close(self) -> None:
         if self._loop is None:
@@ -391,6 +404,9 @@ class BridgeApp:
         except Exception:  # noqa: BLE001
             pass
         self._loop.call_soon_threadsafe(self._loop.stop)
+        if self._loop_thread is not None:
+            self._loop_thread.join(3)
+            self._loop_thread = None
         self._loop = None
 
     def warmup(self) -> bool:
@@ -405,6 +421,9 @@ class BridgeApp:
                            provider_label(self.settings.provider),
                            self._settings_url())
             return False
+        if self.settings.provider != "local":
+            # 云端不需要加载本地模型，尤其不能在关闭词典后把预热词当作付费翻译。
+            return True
         try:
             return bool(self._run_async(self.translator.prewarm()))
         except Exception as e:  # noqa: BLE001
@@ -415,88 +434,24 @@ class BridgeApp:
 
     def translate(self, text: str, source: str = "auto",
                   target: str = "zh-Hans", channel: str = "",
-                  relaxed_budget: bool = False) -> dict[str, Any]:
-        text = (text or "").strip()
-        if not text:
-            return {"ok": False, "error": "empty_text"}
-        if len(text) > MAX_TEXT:
-            text = text[:MAX_TEXT]
-        self.stats["requests"] += 1
-
-        raw_tgt = (target or "").strip().lower()
-        eff_channel = channel
-        eff_target = target
-        if raw_tgt in ("incoming", "receive"):
-            eff_channel = "in"
-            eff_target = self.settings.receive_target_lang
-        elif raw_tgt in ("outgoing", "send") or (
-            (source or "").lower().startswith("zh")
-            and raw_tgt in ("", "auto")
-        ):
-            eff_channel = "out"
-            eff_target = self.settings.send_target_lang
-
-        # 通道开关优先判断（对称支持任意目标语言，避免 receive_target_lang=en 时误判成 send）
-        if eff_channel == "in" and not self.settings.receive_enabled:
-            return {"ok": True, "translation": text, "skipped": "receive_disabled",
-                    **self._ui_hints()}
-        if eff_channel == "out" and not self.settings.send_enabled:
-            return {"ok": True, "translation": text, "skipped": "send_disabled",
-                    **self._ui_hints()}
-
-        src_lang = self._detect_language(text)
-        direction = self._direction(text, source, eff_target, channel=eff_channel)
-        if not eff_channel and direction:
-            if is_receive_direction(direction) and not self.settings.receive_enabled:
-                return {"ok": True, "translation": text, "skipped": "receive_disabled",
-                        **self._ui_hints()}
-            if not is_receive_direction(direction) and not self.settings.send_enabled:
-                return {"ok": True, "translation": text, "skipped": "send_disabled",
-                        **self._ui_hints()}
-        if direction is None:                      # 已经是目标语言 -> 不用翻
-            return {"ok": True, "translation": text,
-                    "detectedLanguage": src_lang,
-                    "skipped": "already_target_language", **self._ui_hints()}
-
-        # 接收方向目标是英文且原文已是已知英文常用短语/保留词：0ms 跳过，不耗模型
-        if (eff_channel == "in" and target_of(direction) == "en"
-                and src_lang == "en"
-                and text.strip().rstrip(".!").lower() in self.glossary.phrase_keys):
-            return {"ok": True, "translation": text,
-                    "detectedLanguage": "en",
-                    "skipped": "already_target_language", **self._ui_hints()}
-
-        # 没选模型时直接说清楚。否则请求会带着空模型名出去，拿回一句
-        # "model is required" —— 玩家看不懂，也猜不到要回面板点一下模型。
-        if not (self.settings.model or "").strip():
-            msg = f"还没选翻译模型：浏览器打开 {self._settings_url()} 选择翻译模型"
-            self._record_error(msg)
-            return {"ok": False, "error": msg, **self._ui_hints()}
-
+                  relaxed_budget: bool = False, *,
+                  trace: TranslationResult | None = None) -> dict[str, Any]:
+        # 在短临界区内拿到同一代翻译器和缓存。切换术语期间，旧请求只能写回旧缓存。
+        with self._runtime_lock:
+            translator, cache = self.translator, self.cache
+            immediate, pending = self._prepare_translate_item(
+                text, source, target, channel, relaxed_budget)
+        if immediate is not None:
+            return immediate
+        text, direction, src_lang = pending
         started = time.perf_counter()
-        cached = self.cache.get(text, direction)
-        if cached:
-            self.stats["cache_hits"] += 1
-            self._clear_error()
-            if _same_text(cached, text):
-                return {"ok": True, "translation": text,
-                        "detectedLanguage": self._detected(direction, src_lang),
-                        "viaCache": True, "skipped": "already_target_language",
-                        **self._ui_hints()}
-            cached_out, cached_trunc = fit_translation(cached, direction,
-                                                       relaxed=relaxed_budget)
-            res_hit: dict[str, Any] = {
-                "ok": True, "translation": cached_out,
-                "detectedLanguage": self._detected(direction, src_lang),
-                "viaCache": True, **self._ui_hints(),
-            }
-            if cached_trunc:
-                res_hit["truncated"] = True
-            return res_hit
-
         try:
-            out = self._run_async(self.translator.translate_full(text, direction,
-                                                                 src_lang))
+            if isinstance(translator, ChatTranslator):
+                out, error = self._run_async(translator.translate_one(
+                    text, direction, src_lang, trace=trace))
+            else:
+                out = self._run_async(translator.translate_full(text, direction, src_lang))
+                error = getattr(translator, "last_error", "")
         except Exception as e:  # noqa: BLE001
             self.stats["errors"] += 1
             detail = describe_error(e)
@@ -509,11 +464,10 @@ class BridgeApp:
             self.stats["errors"] += 1
             # 具体原因（key 错 / 欠费 / 限流 / 超时 / 只输出了思考）由 client 归类好，
             # 原样带到游戏面板 —— 这是本工具唯一需要用户自己配的东西，不能只说"失败"。
-            detail = (getattr(self.translator, "last_error", "")
-                      or "模型返回空译文")
+            detail = error or "模型返回空译文"
             self._record_error(detail)
             return {"ok": False, "error": detail, **self._ui_hints()}
-        self.cache.put(text, direction, out)
+        cache.put(text, direction, out)
         self._clear_error()
         self._record_latency(direction, (time.perf_counter() - started) * 1000)
         self._last_activity = time.time()      # keep-alive 用它判断"刚翻译过"
@@ -579,7 +533,7 @@ class BridgeApp:
                     "detectedLanguage": src_lang,
                     "skipped": "already_target_language", **self._ui_hints()}, None
 
-        if (eff_channel == "in" and target_of(direction) == "en"
+        if (self.settings.glossary and eff_channel == "in" and target_of(direction) == "en"
                 and src_lang == "en"
                 and text.strip().rstrip(".!").lower() in self.glossary.phrase_keys):
             return {"ok": True, "translation": text,
@@ -624,35 +578,37 @@ class BridgeApp:
         pending: list[tuple[int, str, str, str]] = []
         relaxed = bool(compact)
 
-        for idx, item in enumerate(clipped):
-            if not isinstance(item, dict):
-                results[idx] = {"ok": False, "error": "bad_item"}
-                continue
-            immediate, need = self._prepare_translate_item(
-                str(item.get("text") or ""),
-                str(item.get("sourceLanguage") or "auto"),
-                str(item.get("targetLanguage") or "zh-Hans"),
-                str(item.get("channel") or ""),
-                relaxed_budget=relaxed,
-            )
-            if immediate is not None:
-                results[idx] = immediate
-            elif need is not None:
-                pending.append((idx, need[0], need[1], need[2]))
+        with self._runtime_lock:
+            translator, cache = self.translator, self.cache
+            for idx, item in enumerate(clipped):
+                if not isinstance(item, dict):
+                    results[idx] = {"ok": False, "error": "bad_item"}
+                    continue
+                immediate, need = self._prepare_translate_item(
+                    str(item.get("text") or ""),
+                    str(item.get("sourceLanguage") or "auto"),
+                    str(item.get("targetLanguage") or "zh-Hans"),
+                    str(item.get("channel") or ""),
+                    relaxed_budget=relaxed,
+                )
+                if immediate is not None:
+                    results[idx] = immediate
+                elif need is not None:
+                    pending.append((idx, *need))
 
         if pending:
             started = time.perf_counter()
-            use_safe = isinstance(self.translator, ChatTranslator)
+            use_safe = isinstance(translator, ChatTranslator)
 
             async def _run_batch() -> list[tuple[str, str]]:
                 async def _one(t: str, d: str, s: str) -> tuple[str, str]:
                     try:
                         if use_safe:
-                            return await self.translator.translate_one(t, d, s)
-                        val = await self.translator.translate_full(t, d, s)
+                            return await translator.translate_one(t, d, s)
+                        val = await translator.translate_full(t, d, s)
                         if val:
                             return val, ""
-                        return "", (getattr(self.translator, "last_error", "") or "模型返回空译文")
+                        return "", (getattr(translator, "last_error", "") or "模型返回空译文")
                     except Exception as exc:  # noqa: BLE001
                         return "", f"translate_failed: {describe_error(exc)}"
 
@@ -667,7 +623,7 @@ class BridgeApp:
                     self._record_error(detail)
                     results[idx] = {"ok": False, "error": detail, **self._ui_hints()}
                     continue
-                self.cache.put(text, direction, out)
+                cache.put(text, direction, out)
                 self._clear_error()
                 self._record_latency(direction, elapsed_ms)
                 self._last_activity = time.time()
@@ -795,8 +751,7 @@ class BridgeApp:
         """保存并热应用。只有影响模型调用的字段变化时才重建 translator。"""
         is_reset = bool(payload.get("reset"))
         if is_reset:
-            reset_settings()
-            new = load_settings(self.cfg)
+            new = defaults_from_config(self.cfg)
         else:
             raw = self.settings.model_dump()
             # 显式清空密钥（网页端「清空」按钮用）；普通保存时留空 = 保留当前生效值。
@@ -856,17 +811,29 @@ class BridgeApp:
                 new = AppSettings(**raw)
             except Exception as e:  # noqa: BLE001  pydantic ValidationError
                 return {"ok": False, "error": f"invalid_settings: {e}"}
-            save_settings(new)
-
-        model_changed = any(
-            getattr(new, f) != getattr(self.settings, f)
-            for f in MODEL_FIELDS if hasattr(new, f))
-        self.settings = new
-        self._settings_rev += 1
-        if model_changed:
-            self._rebuild_translator()
-        elif is_reset:
-            self._clear_error()
+        with self._runtime_lock:
+            model_changed = any(
+                getattr(new, f) != getattr(self.settings, f)
+                for f in MODEL_FIELDS if hasattr(new, f))
+            if model_changed:
+                # 先确认新的配置可用。构造失败时，开关、缓存和磁盘配置应保持原状。
+                try:
+                    translator = ChatTranslator(apply_to_config(self.cfg, new).translate, self.glossary)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("重建翻译器失败: %s", e)
+                    return {"ok": False, "error": "translator_reload_failed"}
+            if is_reset:
+                reset_settings()
+                if settings_path().exists():
+                    return {"ok": False, "error": "settings_not_reset"}
+            else:
+                save_settings(new)
+            self.settings = new
+            self._settings_rev += 1
+            if model_changed:
+                self._install_translator(translator)
+            elif is_reset:
+                self._clear_error()
 
         # 落盘并**当场回读校验**：设置这种"用户以为存住了"的东西，
         # 不允许出现"接口说成功、磁盘上没有"的静默失败。
@@ -894,16 +861,10 @@ class BridgeApp:
                 # 自检的门禁就是这么抓到的。读取设置时才带。
                 "settings": self.settings_view(compact=True, with_backend=False)}
 
-    def _rebuild_translator(self) -> None:
+    def _install_translator(self, translator: ChatTranslator) -> None:
         """换模型/换端点后重建 translator，并清空缓存（否则旧译文继续命中）。"""
         old = self.translator
-        try:
-            self.translator = ChatTranslator(
-                apply_to_config(self.cfg, self.settings).translate, self.glossary)
-        except Exception as e:  # noqa: BLE001
-            logger.warning("重建 translator 失败: %s", e)
-            self.translator = old
-            return
+        self.translator = translator
         self.cache = TranslationCache(max_size=2048)
         self._clear_error()
         # 模型清单缓存也要作废：它按来源缓存，换了来源还留着旧来源的列表，
@@ -955,7 +916,9 @@ class BridgeApp:
             channel = "out"
         direction = self._direction(text, source or "auto", tgt_code, channel=channel) or f"{detected}->{tgt_code}"
         t0 = time.perf_counter()
-        fwd = self.translate(text, source or "auto", tgt_code, channel=channel)
+        trace = TranslationResult()
+        out["glossaryEnabled"] = self.settings.glossary
+        fwd = self.translate(text, source or "auto", tgt_code, channel=channel, trace=trace)
         out["ms"] = round((time.perf_counter() - t0) * 1000)
         if not fwd.get("ok"):
             return {"ok": False, "error": fwd.get("error", "unknown"),
@@ -968,13 +931,33 @@ class BridgeApp:
         out["direction"] = direction
         if fwd.get("skipped"):
             out["skipped"] = fwd["skipped"]
-        out["terms"] = [f"{s}={d}" for s, d in self.glossary.terms_for(text, direction, limit=6)]
+        # 仅展示该请求真正送入模型的对照。预热、缓存和跳过的请求没有提示词。
+        out["viaCache"] = bool(fwd.get("viaCache"))
+        out["method"] = ("cache" if out["viaCache"] else trace.method or
+                         ("skipped" if fwd.get("skipped") else "model"))
+        out["terms"] = [f"{s}={d}" for s, d in trace.terms]
+        out["locked"] = [f"{s}={d}" for s, d in trace.locked]
+        out["kept"] = trace.kept
+        out["missingKept"] = [word for word in trace.kept
+                              if not contains_word(out["translation"], word)]
+        # 中文→日/韩等方向的英文提示只作参考，不能拿英文检查其他语种的译文。
+        if tgt_code in ("zh", "en"):
+            out["matchedTerms"], out["missingTerms"] = [], []
+            for src, dst in [*trace.terms, *trace.locked]:
+                hit = contains_word(out["translation"], dst)
+                out["matchedTerms" if hit else "missingTerms"].append(f"{src}={dst}")
+        if fwd.get("skipped") or detected == tgt_code or detected not in TARGET_LANG_CHOICES:
+            return out
+
+        # 反向校验要翻回本次结果，不能展示预设示例的翻译。
         t1 = time.perf_counter()
-        back_src = "he is low, dive him" if tgt_code != default_recv else "他残血，上"
-        back_tgt = default_recv if tgt_code != default_recv else default_send
-        back = self.translate(back_src, "auto", back_tgt, channel="in" if back_tgt == default_recv else "out")
+        back = self.translate(out["translation"], tgt_code, detected,
+                              channel="out" if channel == "in" else "in")
         out["backMs"] = round((time.perf_counter() - t1) * 1000)
-        out["back"] = back.get("translation") if back.get("ok") else back.get("error")
+        if back.get("ok") and not back.get("skipped"):
+            out["back"] = back["translation"]
+        elif not back.get("ok"):
+            out["backError"] = back.get("error")
         return out
 
     def list_models(self, provider: str | None = None) -> dict[str, Any]:
@@ -1243,6 +1226,7 @@ class BridgeApp:
                 "outgoingMode": self.settings.outgoing_mode,
                 "rtl": self.settings.receive_target_lang,
                 "stl": self.settings.send_target_lang,
+                "gloss": self.settings.glossary,
                 "receiveEnabled": self.settings.receive_enabled,
                 "sendEnabled": self.settings.send_enabled,
                 "trigger": self.settings.trigger,
@@ -1304,8 +1288,11 @@ class BridgeApp:
                 "en": en,
                 "zh": item.get("zh") or "",
                 "cat": cat,
-                "aliases": list(item.get("aliases") or []),
+                "aliases": [*item.get("aliases", []), *item.get("en_aliases", [])],
             })
+            if item.get("ability_zh") and item["ability_zh"] != item.get("zh"):
+                rows.append({"en": en, "zh": item["ability_zh"], "cat": "ability",
+                             "aliases": [], "example": "cast " + en})
         seen_slang: set[str] = set()
         for en, zh in self.glossary.slang.items():
             seen_slang.add(f"{en.lower()}|{zh}")
@@ -1368,7 +1355,7 @@ class BridgeApp:
                 "localModel": self.cfg.translate.model,
                 "model": self.settings.model,
                 "baseUrl": self.settings.base_url,
-                "dictionary": {"enabled": True,
+                "dictionary": {"enabled": self.settings.glossary,
                                "phraseCount": len(self.glossary.phrases)},
                 "bridge": {"engine": "python", "version": BRIDGE_VERSION},
             },

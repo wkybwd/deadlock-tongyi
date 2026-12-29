@@ -10,7 +10,7 @@
   1. 模型与引擎：服务商切换（DeepSeek 云端 / 本地 Ollama）、下拉模型选择、端点与密钥管理
   2. 聊天与翻译：全语种对称收发开关、7 语种接收/发送目标语言、术语表保护、显示格式、分隔符芯片与触发键
   3. 外观与气泡：墨曜暖金 / 炭影魂绿 / 暖纸融合三套主题、13–16px 字号与三态效果对比
-  4. 术语词库  ：Deadlock Build 27071638 官方英雄/装备/技能/黑话/短语分类检索与一键试翻
+  4. 术语词库  ：游戏版本及英雄、装备、技能、黑话、短语分类检索与一键试翻
   5. 多语试翻  ：任意源语种 ↔ 7 种目标语言实时沙盒、反向校验、命中术语展示与会话试翻记录
   6. 状态与诊断：2.5 秒实时刷新遥测 KPI 仪表盘、配置文件路径复制、游戏内命令速查与重置维护
 
@@ -439,6 +439,7 @@ PAGE = r"""<!DOCTYPE html>
   }
   .btn.primary:hover{background:linear-gradient(180deg,#ebd098 0%,#d3ae68 100%);border-color:var(--brass-hi)}
   .btn.primary.dirty{box-shadow:0 0 0 3px rgba(214,180,114,.28), 0 4px 16px rgba(214,180,114,.26)}
+  .tab-panel[inert], .btn.primary:disabled{opacity:.6;pointer-events:none}
   .btn.ghost{background:transparent;border-color:var(--border-subtle);color:var(--text-secondary)}
   .btn.ghost:hover{color:var(--text-primary);border-color:var(--border-default);background:rgba(244,234,218,.04)}
   .btn.danger{color:#f2a89d;background:rgba(224,108,92,.08);border-color:rgba(224,108,92,.32)}
@@ -880,7 +881,7 @@ PAGE = r"""<!DOCTYPE html>
           <span class="metric-div"></span>
           <span>命中<b id="m_cache">-</b></span>
         </div>
-        <button type="button" id="save" class="btn primary">
+        <button type="button" id="save" class="btn primary" disabled>
           <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           <span>保存并热生效</span>
           <span class="btn-kbd">Ctrl+S</span>
@@ -895,7 +896,7 @@ PAGE = r"""<!DOCTYPE html>
 
     <div class="content-scroll">
       <!-- ==================== TAB 1: MODEL & ENGINE ==================== -->
-      <section class="tab-panel active" id="panel-engine">
+      <section class="tab-panel active" id="panel-engine" inert>
         <div class="section-block">
           <div class="section-head">
             <div class="section-title">翻译服务商</div>
@@ -1009,7 +1010,7 @@ PAGE = r"""<!DOCTYPE html>
       </section>
 
       <!-- ==================== TAB 2: CHAT & TRANSLATION ==================== -->
-      <section class="tab-panel" id="panel-chat">
+      <section class="tab-panel" id="panel-chat" inert>
         <div class="section-block">
           <div class="section-head">
             <div class="section-title">双向翻译开关与术语保护</div>
@@ -1039,7 +1040,7 @@ PAGE = r"""<!DOCTYPE html>
                   <span>Deadlock 术语表保护</span>
                   <button type="button" id="glossary_pill" class="pill brass" style="cursor:pointer" title="查看全部术语词库">术语库就绪</button>
                 </div>
-                <div class="row-desc">强制对齐英雄名、物品装备与 MOBA 黑话（如 urn → 魂瓮、mid boss → 大怪）</div>
+                <div class="row-desc">默认开启。可直译专名和常用短句，保护保留词，为模型提示英雄、装备和黑话（如 mid boss → 大怪）。关闭后使用普通翻译。</div>
               </div>
               <div class="row-ctrl"><div class="switch"></div></div>
             </div>
@@ -1179,7 +1180,7 @@ PAGE = r"""<!DOCTYPE html>
       </section>
 
       <!-- ==================== TAB 3: APPEARANCE & BUBBLES ==================== -->
-      <section class="tab-panel" id="panel-appearance">
+      <section class="tab-panel" id="panel-appearance" inert>
         <div class="section-block">
           <div class="section-head">
             <div class="section-title">头顶气泡主题风格</div>
@@ -1575,7 +1576,7 @@ PAGE = r"""<!DOCTYPE html>
       <div class="summary-card">
         <div class="summary-title">
           <span>当前生效配置摘要</span>
-          <span id="sync_badge" class="pill ok" style="font-size:10.5px;padding:1px 7px">已同步</span>
+          <span id="sync_badge" class="pill" style="font-size:10.5px;padding:1px 7px">读取配置中</span>
         </div>
         <div class="summary-grid">
           <div class="sum-item wide">
@@ -1771,7 +1772,7 @@ PAGE = r"""<!DOCTYPE html>
   }
 
   function escHtml(s) {
-    return String(s || "").replace(/[&<>"]/g, function (c) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
       return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c];
     });
   }
@@ -2181,9 +2182,10 @@ PAGE = r"""<!DOCTYPE html>
   }
 
   function fill(data) {
-    if (!data) return;
+    if (!data || !data.ok || typeof data.glossary !== "boolean") {
+      throw new Error("未能读取当前配置");
+    }
     state.lastServerData = data;
-    state.hydrated = true;
 
     state.provider = data.provider === "local" ? "local" : "deepseek";
     state.providersMeta = data.providers || {};
@@ -2226,6 +2228,11 @@ PAGE = r"""<!DOCTYPE html>
     renderControls();
     state.saved = snapshotForm();
     syncDirty();
+    state.hydrated = true;
+    document.querySelectorAll(".tab-panel[inert]").forEach(function (panel) {
+      panel.removeAttribute("inert");
+    });
+    $("save").disabled = false;
   }
 
   function reload() {
@@ -2277,6 +2284,11 @@ PAGE = r"""<!DOCTYPE html>
   }
 
   function saveSettings() {
+    // 首次获取配置前，表单只有占位值。Ctrl+S 也不能将它们写回用户设置。
+    if (!state.hydrated) {
+      toast("请等当前配置读取完成后再保存");
+      return;
+    }
     var payload = {
       provider: state.provider,
       base_url: $("base_url").value.trim(),
@@ -2349,9 +2361,9 @@ PAGE = r"""<!DOCTYPE html>
       state.glossaryPage = r.page || 1;
       state.glossaryPages = r.pages || 1;
       var meta = r.meta || {};
-      $("glossary_meta").textContent = meta.generated_at
-        ? ("词库更新于 " + meta.generated_at + " · 共 " + (r.counts && r.counts.all || r.total) + " 条")
-        : ("共 " + (r.counts && r.counts.all || r.total) + " 条词条");
+      $("glossary_meta").textContent = (meta.build_id ? "Deadlock Build " + meta.build_id + " · " : "")
+        + (meta.generated_at ? "提取于 " + meta.generated_at + " · " : "")
+        + "共 " + (r.counts && r.counts.all || r.total) + " 条";
 
       // Render category chips with counts
       var catBar = $("glossary_cats");
@@ -2386,7 +2398,7 @@ PAGE = r"""<!DOCTYPE html>
             + '<td><div class="g-zh">' + escHtml(it.zh) + "</div>" + aliasHtml + "</td>"
             + '<td><span class="pill ' + metaCat.cls + '" style="font-size:10.5px;padding:1px 7px">' + escHtml(metaCat.label) + "</span></td>"
             + '<td><div class="g-ops">'
-            + '<button type="button" class="btn sm ghost g-try" data-src="' + escHtml(it.en) + '">试翻</button>'
+            + '<button type="button" class="btn sm ghost g-try" data-src="' + escHtml(it.example || it.en) + '">试翻</button>'
             + '<button type="button" class="btn sm ghost g-cp" data-src="' + escHtml(it.en + " = " + it.zh) + '">复制</button>'
             + "</div></td>"
             + "</tr>";
@@ -2417,7 +2429,7 @@ PAGE = r"""<!DOCTYPE html>
   function runSandboxTest() {
     var text = $("test_input").value.trim() || "he is low, dive him";
     var box = $("s_test");
-    box.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px">正在请求模型试翻…（首次调用可能需要 1–3 秒）</div>';
+    box.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px">正在试翻…</div>';
     var reqBody = { text: text, source: "auto" };
     if (state.sandboxTarget) reqBody.target = state.sandboxTarget;
     api("/api/v1/settings/test", reqBody).then(function (r) {
@@ -2427,16 +2439,29 @@ PAGE = r"""<!DOCTYPE html>
         var rawSrc = (r.detectedLanguage || "auto").toLowerCase();
         var srcTag = rawSrc === "latin" ? "欧语" : rawSrc.toUpperCase();
         var dir = srcTag + " → " + tm.name;
-        var skipBadge = r.skipped === "already_target_language"
-          ? '<span class="pill">已是目标语种</span>' : "";
-        var terms = (r.terms && r.terms.length)
-          ? '<div class="term-tags">' + r.terms.map(function (t) {
-              return '<span class="pill brass">' + escHtml(t) + "</span>";
-            }).join("") + "</div>"
-          : "";
+        var methodLabels = {cache: "命中缓存", direct: "本地直译", dictionary: "词典处理", model: "模型翻译", skipped: "跳过翻译"};
+        var status = [methodLabels[r.method] || ""];
+        if (r.glossaryEnabled === false) status.push("术语已关闭");
+        if (r.skipped === "already_target_language") status.push("已是目标语种");
+        if (r.skipped === "receive_disabled" || r.skipped === "send_disabled") status.push("翻译通道已关闭");
+        var skipBadge = status.filter(Boolean).map(function (s) {
+          return '<span class="pill">' + escHtml(s) + "</span>";
+        }).join("");
+        function termLine(label, items, style) {
+          if (!items || !items.length) return "";
+          return '<div class="term-tags"><span>' + label + '</span>' + items.map(function (t) {
+            return '<span class="pill ' + style + '">' + escHtml(t) + "</span>";
+          }).join("") + "</div>";
+        }
+        var terms = termLine("发给模型的术语", r.terms, "brass")
+          + termLine("已预译并提示模型", r.locked, "brass")
+          + termLine("指定保留的原词", r.kept, "")
+          + termLine("译文中未找到的保留词", r.missingKept, "warn")
+          + termLine("译文中出现", r.matchedTerms, "ok")
+          + termLine("译文中未原样出现（可能是意译）", r.missingTerms, "warn");
         var back = r.back
-          ? '<div class="test-back"><span>反向校验：' + escHtml(r.back) + '</span><span class="mono" style="color:var(--text-muted)">' + escHtml(r.backMs || "-") + " ms</span></div>"
-          : "";
+          ? '<div class="test-back"><span>反向校验：' + escHtml(r.back) + '</span><span class="mono" style="color:var(--text-muted)">' + escHtml(r.backMs) + " ms</span></div>"
+          : (r.backError ? '<div class="test-back">回译失败：' + escHtml(r.backError) + "</div>" : "");
         box.innerHTML =
           '<div class="test-head">'
           + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'

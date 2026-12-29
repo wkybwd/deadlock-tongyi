@@ -12,7 +12,7 @@ const source = fs.readFileSync(sourcePath, "utf8");
 const bootTail = '\ttry { $.Schedule(0.3, boot); } catch (e) {}\n})();';
 assert.strictEqual(source.split(bootTail).length, 2, "Cannot identify the boot tail");
 const instrumented = source.replace(bootTail,
-  '\tglobalThis.__imageIpcTest = { bus: bus, channel: channel, imageChannel: imageChannel, boot: boot, scanAllSurfaces: scanAllSurfaces, settingsUrl: settingsUrl };\n})();');
+  '\tglobalThis.__imageIpcTest = { bus: bus, channel: channel, imageChannel: imageChannel, boot: boot, scanAllSurfaces: scanAllSurfaces, settingsUrl: settingsUrl, cacheGet, cachePut };\n})();');
 
 function crc32(bytes) {
   let crc = 0xffffffff;
@@ -99,7 +99,7 @@ class FakeServer {
         let result;
         if (op === "health") {
           result = this.options.legacyBridge ? { ok: true, provider: "offline-image-test" }
-            : { ok: true, r: 1, bv: "0.4.4", provider: "offline-image-test" };
+            : { ok: true, r: this.options.rev || 1, bv: this.options.bridgeVersion || "0.4.5", provider: "offline-image-test" };
         } else if (op === "settings") {
           result = { ok: true, marker: payload.marker || "settings" };
         } else if (op === "translate_batch") {
@@ -600,11 +600,16 @@ check("multiple simultaneous incoming rows merge into one translate_batch reques
     assert.strictEqual(lbl.text, text + " | " + translations[text]);
   }
 });
-check("old bridge without translate_batch gracefully falls back to single translate", () => {
+function checkBatchFallback(afterHeartbeat) {
   const clock = new Clock();
-  const translations = { "go blue": "去蓝线", "defend base": "守家" };
-  const server = new FakeServer(clock, { translations, rejectBatch: true, legacyBridge: true });
+  const translations = { "go blue": "去蓝线", "defend base": "守家", "Haze missing": "岚梦不见了" };
+  const server = new FakeServer(clock, { translations, rejectBatch: true, bridgeVersion: "0.4.4" });
   const chat = makeSurface(clock, server, { layoutDelay: 0.03, loadDelay: 0.01 });
+  if (afterHeartbeat) {
+    const health = send(chat, "health", { view: "compact" });
+    clock.runUntil(() => health.done);
+    assert.strictEqual(chat.state.bus.bridgeVersion, "0.4.4");
+  }
   const chatList = chat.panel("Panel", chat.contextPanel, "ChatMessages");
   const labels = [];
   for (const text of Object.keys(translations)) {
@@ -620,8 +625,28 @@ check("old bridge without translate_batch gracefully falls back to single transl
   chat.state.scanAllSurfaces();
   clock.advance(6);
   assert.strictEqual(chat.state.bus.batchSupported, false);
+  assert(server.requests.some(r => r.query.op === "translate_batch"));
+  assert.deepStrictEqual(Array.from(server.jobs.values()).filter(j => j.op === "translate")
+    .map(j => j.payload.text), Object.keys(translations));
   for (const { lbl, text } of labels) {
     assert.strictEqual(lbl.text, text + " | " + translations[text]);
   }
+}
+check("old bridge without translate_batch gracefully falls back to single translate", () => checkBatchFallback(false));
+check("failed batch after versioned heartbeat retries all rows in order", () => checkBatchFallback(true));
+check("a new settings revision clears same-language cached translations", () => {
+  const clock = new Clock(), server = new FakeServer(clock), chat = makeSurface(clock, server);
+  function heartbeat() {
+    const health = send(chat, "health", { view: "compact" });
+    clock.runUntil(() => health.done);
+    assert(health.value.ok);
+  }
+  heartbeat();
+  chat.state.cachePut("Warden", "沃督");
+  heartbeat();
+  assert.strictEqual(chat.state.cacheGet("Warden"), "沃督");
+  server.options.rev = 2;
+  heartbeat();
+  assert.strictEqual(chat.state.cacheGet("Warden"), null);
 });
 console.log("image_ipc_check: " + checks.length + " checks passed\n" + checks.map(x => "  ✓ " + x).join("\n"));

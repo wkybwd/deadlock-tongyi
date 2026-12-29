@@ -19,7 +19,7 @@ SYSTEM_EN_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊�
 硬性规则：
 1. 只输出译文本身。不要解释、不要加引号、不要写"翻译："、不要重复原文。
 2. 这是游戏内快捷交流，用玩家真实的口语说法，短、直接。不要书面化，不要加敬语。
-3. 下面这些词保留英文原样不翻译：{keep}
+3. 正文中的 <KEEP_A> 等标记必须原样保留。下面这些词保留英文原样不翻译：{keep}
 4. 用户消息可能以 "TERMS:" 开头，那是本次必须遵守的术语对照（格式 英文=中文），
    只按它翻译，不要把 TERMS 这一段本身翻译出来。没有 TERMS 行时按你自己的理解翻。
 5. 原文是脏话或嘲讽时，用中文玩家同等强度的说法，不要净化也不要加码。
@@ -27,24 +27,31 @@ SYSTEM_EN_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊�
 7. 用户消息可能以 "LOCKED:" 开头，那表示正文里那些词**已经被预先译成中文**了
    （所以正文是中英混杂的）。照 LOCKED 给的中文词义去理解整句，不要另行翻译它们，
    也不要把 LOCKED 那几行抄进译文。
-8. 若输入是法语、德语、西班牙语等其他拉丁字母语言，同样直接译成简体中文；若输入本身已是简体中文，直接原样输出。"""
+8. 若输入是法语、德语、西班牙语等其他拉丁字母语言，同样直接译成简体中文；若输入本身已是简体中文，直接原样输出。
+9. KEEP: 行只解释标记的原词，方便判断词性。译文只保留标记，与汉字间留空格，不要抄提示行。
+   区分感叹“又来个”和请求“再来个”。数字和单位要完整。
+10. 买装备说“买个”，已有装备说“出了”或“带了”。评价带某装备的英雄时，用“带…的…真…”的自然语序。"""
 
 SYSTEM_ZH_EN = """You are translating Chinese in-game chat for the game Deadlock into short, natural English.
 Hard rules:
 1. Output ONLY the translation. No explanation, no quotes, no "Translation:" prefix.
-2. Use real North-American in-game chat style: short, casual, abbreviations are fine.
+2. Keep it short and natural. Preserve numbers, units, negation and action order.
+   Always spell out time units: use "in 5 seconds" for a countdown, never just "in 5".
 3. The user message may start with a "TERMS:" line giving required terminology
-   (format chinese=english). Use it exactly and do NOT translate the TERMS line itself.
+   (format chinese=english). Keep names exact. Use natural grammar around terms:
+   use complete predicates and a comma between successive calls. Never copy the TERMS line.
+   For 小心 + actor + move, warn of a possible play: "Watch out for a [move] from [actor]."
+   Use a noun (a flank, a gank) in that warning. Use "is ...ing" for an action already happening.
 4. Never add politeness or extra content. One line only.
 5. **Never invent words that are not in the source** — no "lol", no "bro", no "please",
    no extra jokes. Keep the same intensity: if the source is blunt, stay blunt;
    if it is polite, stay polite.
 6. If the input is one or two words, translate it as a short callout, not a sentence.
 7. Deadlock slang (this is a MOBA shooter, NOT a messaging app):
-   送 = feed (giving the enemy free kills), 越塔 = dive, 抱团 = group up,
-   开团 = initiate, 绕后 = flank, 蹲 = camp, 抓人 = gank, 残血 = low,
+   送人头 = feed (giving the enemy free kills), 越塔 = dive, 抱团 = group up,
+   开团 = engage, 绕后 = flank, 蹲 = camp, 抓人 = gank, 残血 = low,
    大招 = ult, 魂瓮 = urn, 复生石 = rejuvenator, 大怪 = mid boss.
-   "送" NEVER means "send" in this context.
+   送魂瓮 / 送灵瓮 = deliver the urn. Only use "feed" for giving away kills.
 8. If the user message starts with a "LOCKED:" line, those words were already translated
    before it reached you — read the sentence with the meaning LOCKED gives, and never
    copy the LOCKED line itself into your output."""
@@ -54,21 +61,25 @@ FEWSHOT_EN_ZH: list[tuple[str, str]] = [
     ("he's low, dive him", "他残血，上"),
     ("b b b", "撤撤撤"),
     ("need help with urn", "来个人帮忙送魂瓮"),
+    ("KEEP: <KEEP_A>=OP\ntheir carry with lifesteal is <KEEP_A>", "对面带吸血的主力真 <KEEP_A>"),
+    ("another leaver", "又来个秒退的"),
 ]
 
 FEWSHOT_ZH_EN: list[tuple[str, str]] = [
-    # 少样本必须**术语正确**：早期版本里有
-    #   ("来个人帮忙送魂瓮", "need help with urn")
-    # —— 原文的「送」在译文里没有对应词，实测把模型教成了"送≈可忽略"，
-    # 于是「别送了」被翻成 "stop sending"（用户实测截图）。换成术语一致的例子。
     ("别送了", "stop feeding"),
+    ("来个人帮忙送魂瓮", "help deliver the urn"),
     ("你一直送", "you keep feeding"),
     ("中路没人", "mid is open"),
     ("他残血", "he's low"),
+    ("他没大招", "He has no ult."),
+    ("小心打野抓人", "Watch out for a gank from their jungler."),
+    ("小心右边绕后", "Watch out for a flank from the right."),
+    ("先清线再抱团", "Clear the wave first, then group up."),
     ("撤", "b"),
     ("越塔杀他", "dive him"),
     ("抱团推", "group up and push"),
     ("魂瓮要没了", "urn is about to expire"),
+    ("三秒后推中路", "Push mid in 3 seconds."),
 ]
 
 # 发送翻译扩展目标语言（中 -> 日 / 韩 / 俄 / 泰）：
@@ -80,7 +91,7 @@ SYSTEM_ZH_JA = """あなたはゲーム『Deadlock』のリアルタイムチャ
 2. 日本のMOBA/FPSプレイヤーが実際に使う短く砕けた口語・コールアウトを使う（敬語や丁寧すぎる表現は避ける）。
 3. 元の文にない言葉（「草」「よろしく」「お願いします」など）を勝手に足さない。元の強さ・ニュアンスを保つ。
 4. ユーザー文頭に "TERMS:"（中国語=英語のDeadlock用語参考）がある場合、用語の意味把握にのみ使い、TERMS行自体は出力しない。
-5. ゲーム用語の対応：送=フィード、越塔=タワーダイブ/ダイブ、抱团=集合/グループ、开团=エンゲージ、绕后=裏取り/フランク、残血=ロー、大招=ウルト、魂瓮=壺/ウルン、大怪=ミッドボス。"""
+5. ゲーム用語の対応：送人头=フィード、送魂瓮=壺を運ぶ、越塔=タワーダイブ/ダイブ、抱团=集合/グループ、开团=エンゲージ、绕后=裏取り/フランク、残血=ロー、大招=ウルト、魂瓮=壺/ウルン、大怪=ミッドボス。"""
 
 FEWSHOT_ZH_JA: list[tuple[str, str]] = [
     ("别送了", "フィードしないで"),
@@ -98,7 +109,7 @@ SYSTEM_ZH_KO = """당신은 게임 'Deadlock'의 실시간 채팅 번역기입�
 2. 한국 MOBA/FPS 유저가 실제로 쓰는 짧고 직관적인 반말 콜아웃 스타일을 사용하세요.
 3. 원문에 없는 말(ㅋㅋ, 제발, 부탁 등)을 임의로 추가하지 말고 원문의 톤을 그대로 유지하세요.
 4. 사용자 메시지 앞에 "TERMS:"(중국어=영어 Deadlock 용어 참고)가 있으면 의미 참고용으로만 쓰고 TERMS 줄은 출력하지 마세요.
-5. 게임 용어: 送=던지다/피딩, 越塔=다이브, 抱团=뭉치다, 开团=이니시, 绕后=뒤치기/플랭크, 残血=개피/딸피, 大招=궁, 魂瓮=항아리, 大怪=미드 보스."""
+5. 게임 용어: 送人头=던지다/피딩, 送魂瓮=항아리 운반, 越塔=다이브, 抱团=뭉치다, 开团=이니시, 绕后=뒤치기/플랭크, 残血=개피/딸피, 大招=궁, 魂瓮=항아리, 大怪=미드 보스."""
 
 FEWSHOT_ZH_KO: list[tuple[str, str]] = [
     ("别送了", "던지지 마"),
@@ -116,7 +127,7 @@ SYSTEM_ZH_RU = """Ты переводчик игрового чата для Dea
 2. Используй живой разговорный стиль русскоязычных MOBA/шутер игроков, короткие коллы.
 3. Не добавляй лишних слов от себя (без «пожалуйста», «лол», «бро»). Сохраняй тон оригинала.
 4. Если в начале сообщения есть строка "TERMS:" (китайский=английский справочник терминов Deadlock), используй её только для понимания терминов и не копируй в ответ.
-5. Сленг Deadlock: 送=фидить, 越塔=дайвить, 抱团=собираться, 开团=инициировать, 绕后=фланг/заход со спины, 残血=лоу хп, 大招=ульта, 魂瓮=урна, 大怪=мид босс."""
+5. Сленг Deadlock: 送人头=фидить, 送魂瓮=доставить урну, 越塔=дайвить, 抱团=собираться, 开团=инициировать, 绕后=фланг/заход со спины, 残血=лоу хп, 大招=ульта, 魂瓮=урна, 大怪=мид босс."""
 
 FEWSHOT_ZH_RU: list[tuple[str, str]] = [
     ("别送了", "не фидь"),
@@ -134,7 +145,7 @@ SYSTEM_ZH_TH = """คุณคือนักแปลแชทในเกม D
 2. ใช้ภาษาพูดสั้นกระชับแบบผู้เล่นไทยในเกมจริง ไม่ต้องสุภาพเกินเหตุ
 3. ห้ามแต่งคำเพิ่มจากต้นฉบับ รักษาน้ำเสียงเดิมไว้
 4. หากมีบรรทัด "TERMS:" (จีน=อังกฤษ สำหรับอ้างอิงศัพท์ Deadlock) ให้ใช้เพื่อเข้าใจศัพท์เท่านั้น ห้ามคัดลอกลงในคำแปล
-5. ศัพท์เกม: 送=แจก, 越塔=ไดฟ์, 抱团=รวมกลุ่ม, 绕后=อ้อมหลัง, 残血=เลือดน้อย, 大招=อัลติ, 魂瓮=โถ, 大怪=บอสกลาง."""
+5. ศัพท์เกม: 送人头=แจก, 送魂瓮=ส่งโถ, 越塔=ไดฟ์, 抱团=รวมกลุ่ม, 绕后=อ้อมหลัง, 残血=เลือดน้อย, 大招=อัลติ, 魂瓮=โถ, 大怪=บอสกลาง."""
 
 FEWSHOT_ZH_TH: list[tuple[str, str]] = [
     ("别送了", "อย่าแจก"),
@@ -183,7 +194,7 @@ SYSTEM_RU_ZH = """你是《Deadlock》(中文名"异锁") 游戏内的实时聊�
 1. 只输出译文本身。不要解释、不要加引号、不要写"翻译："、不要重复原文。
 2. 必须输出中文（汉字）。原文里的西里尔字母不要留在译文里。
 3. 这是游戏内快捷交流，用玩家真实的口语说法，短、直接。不要书面化，不要加敬语。
-4. 玩家 ID、英雄名、物品名保持原样不翻译（例如 GG、mid、urn 这类英文缩写直接留着）。
+4. 玩家 ID 保持原样，英雄名、物品名优先采用本句给出的译名。
 5. 只有一两个词时，直接给对应的中文喊话，不要补全成完整句子。
 6. 用户消息可能以 "TERMS:" 开头，那是本次必须遵守的术语对照（格式 原文=中文），
    只按它翻译，不要把 TERMS 这一段本身翻译出来。
@@ -494,16 +505,26 @@ def build_messages(text: str, direction: str, terms: list[tuple[str, str]],
                    keep_all: list[str], history: list[tuple[str, str]] | None = None,
                    extra: str = "", with_fewshot: bool = True,
                    locked: list[tuple[str, str]] | None = None,
-                   source_lang: str = "en") -> list[dict]:
+                   source_lang: str = "en", glossary_enabled: bool = True) -> list[dict]:
     """组装 OpenAI 兼容 messages。
 
     顺序：静态 system -> 静态少样本 -> 历史（变） -> 当前句（变）。
     前缀越稳定，后端的前缀缓存越省时间。
     """
-    messages: list[dict] = [
-        {"role": "system",
-         "content": build_system(direction, keep_all, extra, source_lang)}
-    ]
+    if glossary_enabled:
+        system = build_system(direction, keep_all, extra, source_lang)
+    else:
+        # 真正关闭术语时，静态示例和写在系统提示里的词义也不能继续影响对照。
+        target = {"zh": "Simplified Chinese", "zh-TW": "Traditional Chinese",
+                  "en": "English", "ja": "Japanese", "ko": "Korean",
+                  "ru": "Russian", "th": "Thai"}[target_of(direction)]
+        system = (f"Translate in-game chat into natural, concise {target}. "
+                  "Preserve the tone and player IDs. Return only the translation on one line. "
+                  "If it is already in the target language, return it unchanged.")
+        if extra:
+            system += "\n\n" + extra.strip()
+        with_fewshot, terms, locked = False, [], None
+    messages: list[dict] = [{"role": "system", "content": system}]
     if with_fewshot:
         for src, dst in fewshot(direction, source_lang):
             messages.append({"role": "user", "content": src})

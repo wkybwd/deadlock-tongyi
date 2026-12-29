@@ -1,17 +1,24 @@
 {
  "meta": {
-  "generated_at": "2026-12-04 18:58:35",
-  "game_dir": "D:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock\\game",
+  "generated_at": "2026-12-29 11:29:33",
+  "client_version": "6965",
+  "source_revision": "11368517",
+  "version_date": "Dec 25 2026",
+  "build_id": "27678042",
   "modules": {
    "citadel_gc_hero_names": 57,
    "citadel_gc_mod_names": 196,
-   "citadel_heroes": 1267,
-   "citadel_attributes": 293,
-   "citadel_mods": 109,
-   "citadel_main": 2266,
-   "citadel_gc": 107
+   "citadel_christmas_items": 269,
+   "citadel_heroes": 1239,
+   "citadel_attributes": 289,
+   "citadel_mods": 108,
+   "citadel_main": 2208,
+   "citadel_gc": 105,
+   "citadel_seasonal": 26,
+   "accolades": 31
   },
-  "term_count": 4295,
+  "term_count": 4528,
+  "ability_name_count": 239,
   "phrase_count": 305
  },
  "terms": {
@@ -20,7 +27,6 @@
    "aliases": [
     "保安",
     "守望者",
-    "沃督",
     "警长"
    ],
    "cat": "hero"
@@ -28,31 +34,26 @@
   "Yamato": {
    "zh": "大和",
    "aliases": [
-    "刀姐",
-    "大和"
+    "刀姐"
    ],
    "cat": "hero"
   },
   "Infernus": {
    "zh": "炽焱",
    "aliases": [
-    "火男",
-    "炽焱"
+    "火男"
    ],
    "cat": "hero"
   },
   "Test Hero": {
    "zh": "测试英雄",
-   "aliases": [
-    "测试英雄"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Seven": {
    "zh": "柒",
    "aliases": [
     "七",
-    "柒",
     "电男",
     "老七"
    ],
@@ -63,8 +64,7 @@
    "aliases": [
     "复仇",
     "女巫",
-    "女鬼",
-    "薇妲"
+    "女鬼"
    ],
    "cat": "hero"
   },
@@ -72,7 +72,6 @@
    "zh": "灰爪",
    "aliases": [
     "奶奶",
-    "灰爪",
     "老头",
     "老登"
    ],
@@ -83,15 +82,14 @@
    "aliases": [
     "夫人",
     "盖斯特",
-    "盖斯特夫人",
-    "老太"
+    "老太",
+    "血妈"
    ],
    "cat": "hero"
   },
   "Abrams": {
    "zh": "亚伯兰",
    "aliases": [
-    "亚伯兰",
     "侦探",
     "蓝牛",
     "警探"
@@ -102,7 +100,6 @@
    "zh": "灵魅",
    "aliases": [
     "卡牌",
-    "灵魅",
     "牌女"
    ],
    "cat": "hero"
@@ -111,15 +108,13 @@
    "zh": "麦金妮",
    "aliases": [
     "毛妹",
-    "炮台",
-    "麦金妮"
+    "炮台"
    ],
    "cat": "hero"
   },
   "Paradox": {
    "zh": "悖论",
    "aliases": [
-    "悖论",
     "灯泡女"
    ],
    "cat": "hero"
@@ -127,7 +122,6 @@
   "Dynamo": {
    "zh": "奇能",
    "aliases": [
-    "奇能",
     "教授",
     "谜团",
     "黑洞"
@@ -138,8 +132,7 @@
    "zh": "开尔文",
    "aliases": [
     "冰男",
-    "冰龙",
-    "开尔文"
+    "冰龙"
    ],
    "cat": "hero"
   },
@@ -156,7 +149,6 @@
   "Haze": {
    "zh": "岚梦",
    "aliases": [
-    "岚梦",
     "暗影",
     "黑脸"
    ],
@@ -165,7 +157,6 @@
   "Holliday": {
    "zh": "哈雷黛",
    "aliases": [
-    "哈雷黛",
     "牛仔",
     "警长"
    ],
@@ -175,7 +166,6 @@
    "zh": "比波普",
    "aliases": [
     "机器人",
-    "比波普",
     "钩子"
    ],
    "cat": "hero"
@@ -183,7 +173,6 @@
   "Calico": {
    "zh": "卡厉可",
    "aliases": [
-    "卡厉可",
     "猫女",
     "艾娃"
    ],
@@ -194,32 +183,26 @@
    "aliases": [
     "地鼠",
     "猪",
-    "莫克双雄",
     "鼹鼠"
    ],
    "cat": "hero"
   },
   "Shiv": {
    "zh": "希弗",
-   "aliases": [
-    "希弗"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Ivy": {
    "zh": "青藤",
    "aliases": [
     "石像鬼",
-    "蝙蝠",
-    "青藤"
+    "蝙蝠"
    ],
    "cat": "hero"
   },
   "Wrecker": {
    "zh": "破坏王",
-   "aliases": [
-    "破坏王"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Lash": {
@@ -232,9 +215,7 @@
   },
   "Akimbo": {
    "zh": "阿金驳",
-   "aliases": [
-    "阿金驳"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Generic Person": {
@@ -245,10 +226,8 @@
   "Pocket": {
    "zh": "口袋",
    "aliases": [
-    "口袋",
     "帕克",
-    "提箱客",
-    "米娜"
+    "提箱客"
    ],
    "cat": "hero"
   },
@@ -256,16 +235,13 @@
    "zh": "蜃景",
    "aliases": [
     "灯神",
-    "蜃景",
     "镇尼"
    ],
    "cat": "hero"
   },
   "Fathom": {
    "zh": "海魇",
-   "aliases": [
-    "海魇"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "TargetDummy": {
@@ -275,9 +251,7 @@
   },
   "Shield Guy": {
    "zh": "盾男",
-   "aliases": [
-    "盾男"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Vyper": {
@@ -285,16 +259,13 @@
    "aliases": [
     "蛇",
     "蛇女",
-    "蜥蜴",
-    "蝰邪"
+    "蜥蜴"
    ],
    "cat": "hero"
   },
   "Sinclair": {
    "zh": "无双魔术师",
    "aliases": [
-    "无双魔术师",
-    "腾讯",
     "辛克莱",
     "魔术师"
    ],
@@ -302,47 +273,36 @@
   },
   "Trapper": {
    "zh": "陷阱师",
-   "aliases": [
-    "陷阱师"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Raven": {
    "zh": "渡鸦",
-   "aliases": [
-    "渡鸦"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Victor": {
    "zh": "维克多",
-   "aliases": [
-    "维克多"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Mina": {
    "zh": "米娜",
    "aliases": [
-    "吸血鬼",
-    "米娜",
-    "高分"
+    "吸血鬼"
    ],
    "cat": "hero"
   },
   "Drifter": {
    "zh": "孤猎",
-   "aliases": [
-    "孤猎"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Venator": {
    "zh": "诛邪者",
    "aliases": [
     "牧师",
-    "神父",
-    "诛邪者"
+    "神父"
    ],
    "cat": "hero"
   },
@@ -350,16 +310,13 @@
    "zh": "佩吉",
    "aliases": [
     "书虫",
-    "佩吉",
     "奶妈"
    ],
    "cat": "hero"
   },
   "Boho": {
    "zh": "波米",
-   "aliases": [
-    "波米"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "The Doorman": {
@@ -367,7 +324,6 @@
    "aliases": [
     "巴隆妮斯",
     "酒店",
-    "门侍",
     "门童"
    ],
    "cat": "hero"
@@ -379,40 +335,32 @@
   },
   "Swan": {
    "zh": "天鹅舞伶",
-   "aliases": [
-    "天鹅舞伶"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Skyrunner": {
    "zh": "御空行者",
-   "aliases": [
-    "御空行者"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Billy": {
    "zh": "比利",
    "aliases": [
     "山羊",
-    "朋克",
-    "比利"
+    "朋克"
    ],
    "cat": "hero"
   },
   "Rem": {
    "zh": "雷姆",
-   "aliases": [
-    "雷姆"
-   ],
+   "aliases": [],
    "cat": "hero"
   },
   "Celeste": {
    "zh": "赛凌",
    "aliases": [
     "独角兽",
-    "独角妹",
-    "赛凌"
+    "独角妹"
    ],
    "cat": "hero"
   },
@@ -420,8 +368,7 @@
    "zh": "阿波罗",
    "aliases": [
     "击剑",
-    "剑客",
-    "阿波罗"
+    "剑客"
    ],
    "cat": "hero"
   },
@@ -431,7 +378,8 @@
     "亡灵",
     "哥特女",
     "地雷妹",
-    "格瑞墓"
+    "白毛",
+    "鬼女"
    ],
    "cat": "hero"
   },
@@ -439,9 +387,7 @@
    "zh": "西尔芙",
    "aliases": [
     "狼妹",
-    "福瑞",
-    "西尔芙",
-    "白银"
+    "福瑞"
    ],
    "cat": "hero"
   },
@@ -451,7 +397,8 @@
     "画家",
     "神笔",
     "美术生",
-    "艺术生"
+    "艺术生",
+    "马良"
    ],
    "cat": "hero"
   },
@@ -459,7 +406,6 @@
    "zh": "婆婆",
    "aliases": [
     "奶奶",
-    "婆婆",
     "鸽子"
    ],
    "cat": "hero"
@@ -469,7 +415,6 @@
    "aliases": [
     "公园大爷",
     "国际象棋",
-    "所罗门",
     "象棋"
    ],
    "cat": "hero"
@@ -477,7 +422,6 @@
   "Deadman Danny": {
    "zh": "空骨丹尼",
    "aliases": [
-    "空骨丹尼",
     "飞行员"
    ],
    "cat": "hero"
@@ -485,9 +429,7 @@
   "Nurse Harrow": {
    "zh": "亥芮护士",
    "aliases": [
-    "亥芮护士",
-    "护士",
-    "昆卡"
+    "护士"
    ],
    "cat": "hero"
   },
@@ -495,7 +437,6 @@
    "zh": "鼠王",
    "aliases": [
     "老鼠",
-    "鼠王",
     "鼠鼠"
    ],
    "cat": "hero"
@@ -505,7 +446,12 @@
    "aliases": [
     "扩容"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "XM",
+    "EM",
+    "Ext Mag"
+   ]
   },
   "Ammo Scavenger": {
    "zh": "拾弹能手",
@@ -519,34 +465,50 @@
    "aliases": [
     "快手"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RR"
+   ]
   },
   "High-Velocity Rounds": {
    "zh": "高速弹",
    "aliases": [
     "高速"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HVR",
+    "HV Rounds"
+   ]
   },
   "Melee Lifesteal": {
    "zh": "近战疗法",
    "aliases": [
-    "近战",
-    "近战吸取生命"
+    "吸血",
+    "近战"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ML"
+   ]
   },
   "Tesla Bullets": {
    "zh": "特斯拉弹",
    "aliases": [
     "特斯拉"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "TB"
+   ]
   },
   "Silence Wave": {
    "zh": "沉默之潮",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SW"
+   ]
   },
   "Silencer": {
    "zh": "沉默子弹",
@@ -556,61 +518,96 @@
   "Slowing Bullets": {
    "zh": "减速弹",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SB"
+   ]
   },
   "Inhibitor": {
    "zh": "抑制术",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "IH"
+   ]
   },
   "Hunter's Aura": {
    "zh": "猎人光环",
    "aliases": [
     "光环"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HA"
+   ]
   },
   "Heroic Aura": {
    "zh": "英雄光环",
    "aliases": [
     "光环"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HA"
+   ]
   },
   "Warp Stone": {
    "zh": "传送石",
-   "aliases": [],
-   "cat": "item"
+   "aliases": [
+    "闪现"
+   ],
+   "cat": "item",
+   "en_aliases": [
+    "WS"
+   ]
   },
   "Torment Pulse": {
    "zh": "痛苦脉冲",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "TP"
+   ]
   },
   "Mystic Burst": {
    "zh": "秘术爆发",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "MB"
+   ]
   },
   "Tankbuster": {
    "zh": "重装克星",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "TB"
+   ]
   },
   "Mystic Reverb": {
    "zh": "秘术余波",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "MR"
+   ]
   },
   "Toxic Bullets": {
    "zh": "毒弹",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "TB"
+   ]
   },
   "Spiritual Overflow": {
    "zh": "元灵漫溢",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SOF"
+   ]
   },
   "Ricochet": {
    "zh": "跳弹射击",
@@ -624,77 +621,117 @@
    "aliases": [
     "射击"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "WS"
+   ]
   },
   "Close Quarters": {
    "zh": "近身决斗",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "CQ"
+   ]
   },
   "Long Range": {
    "zh": "远击威力",
-   "aliases": [
-    "远程"
-   ],
-   "cat": "item"
+   "aliases": [],
+   "cat": "item",
+   "en_aliases": [
+    "LR"
+   ]
   },
   "Mystic Shot": {
    "zh": "秘术射击",
    "aliases": [
     "射击"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "MS"
+   ]
   },
   "Restorative Shot": {
    "zh": "疗愈子弹",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RS",
+    "Resto Shot"
+   ]
   },
   "Point Blank": {
    "zh": "近身猛击",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "PB"
+   ]
   },
   "Headshot Booster": {
    "zh": "头弹奖励",
    "aliases": [
     "爆头"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HSB",
+    "HS Booster"
+   ]
   },
   "Weakening Headshot": {
    "zh": "头弹弱防",
    "aliases": [
     "爆头"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "WHS",
+    "Weaken HS"
+   ]
   },
   "Sharpshooter": {
    "zh": "弹无虚发",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SS"
+   ]
   },
   "Headhunter": {
    "zh": "猎头",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HH"
+   ]
   },
   "Spirit Rend": {
    "zh": "元灵撕裂",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SR"
+   ]
   },
   "Crippling Headshot": {
    "zh": "头弹破防",
    "aliases": [
     "爆头"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "CHS"
+   ]
   },
   "Berserker": {
    "zh": "狂战士",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "Zerk"
+   ]
   },
   "Frenzy": {
    "zh": "狂乱",
@@ -704,92 +741,142 @@
   "Spirit Shredder": {
    "zh": "碎灵子弹",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SSB"
+   ]
   },
   "Monster Rounds": {
    "zh": "猎怪弹",
-   "aliases": [],
-   "cat": "item"
+   "aliases": [
+    "打野刀"
+   ],
+   "cat": "item",
+   "en_aliases": [
+    "MR"
+   ]
   },
   "Hollow Point": {
    "zh": "空尖弹",
    "aliases": [
     "子弹"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HP"
+   ]
   },
   "Opening Rounds": {
    "zh": "先发强袭",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "OR"
+   ]
   },
   "Glass Cannon": {
    "zh": "玻璃大炮",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "GC"
+   ]
   },
   "Fury Trance": {
    "zh": "怒意之潮",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "FT"
+   ]
   },
   "Vampiric Burst": {
    "zh": "疗愈爆发",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "VB"
+   ]
   },
   "Siphon Bullets": {
    "zh": "虹吸弹",
    "aliases": [
     "子弹"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SB"
+   ]
   },
   "Lifestrike": {
    "zh": "生命打击",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "LS"
+   ]
   },
   "Burst Fire": {
    "zh": "健步疾射",
-   "aliases": [
-    "连发"
-   ],
-   "cat": "item"
+   "aliases": [],
+   "cat": "item",
+   "en_aliases": [
+    "BF"
+   ]
   },
   "Swift Striker": {
    "zh": "迅捷突击",
    "aliases": [
     "突击"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SS"
+   ]
   },
   "Titanic Magazine": {
    "zh": "巨型弹匣",
    "aliases": [
     "弹匣"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "TM",
+    "T-Mag"
+   ]
   },
   "Intensifying Magazine": {
    "zh": "火力渐升",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "IM",
+    "Int Mag"
+   ]
   },
   "Escalating Resilience": {
    "zh": "层层防御",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ER"
+   ]
   },
   "Lucky Shot": {
    "zh": "幸运一击",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "LS"
+   ]
   },
   "Veil Walker": {
    "zh": "穿幕行者",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "VW"
+   ]
   },
   "Conjure Missiles": {
    "zh": "召唤导弹",
@@ -811,24 +898,38 @@
    "aliases": [
     "子弹"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "APR"
+   ]
   },
   "Split Shot": {
    "zh": "裂光射击",
    "aliases": [
     "射击"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SS"
+   ]
   },
   "Blood Tribute": {
    "zh": "殷红贡礼",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "BT"
+   ]
   },
   "Cultist Sacrifice": {
    "zh": "特异供奉",
-   "aliases": [],
-   "cat": "item"
+   "aliases": [
+    "打野刀"
+   ],
+   "cat": "item",
+   "en_aliases": [
+    "CS"
+   ]
   },
   "Capacitor": {
    "zh": "积雷电容",
@@ -840,12 +941,15 @@
   "Spellslinger": {
    "zh": "施术之手",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SS"
+   ]
   },
   "Stalker": {
    "zh": "追猎",
    "aliases": [
-    "潜行"
+    "暗袭背刺"
    ],
    "cat": "item"
   },
@@ -855,57 +959,93 @@
     "射击",
     "连击刀"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ES",
+    "XS"
+   ]
   },
   "Crushing Fists": {
    "zh": "粉碎重拳",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "CF"
+   ]
   },
   "Ballistic Enchantment": {
    "zh": "弹道附魔",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "BE"
+   ]
   },
   "Recharging Rush": {
    "zh": "能量迸发",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RR"
+   ]
   },
   "Hungering Blade": {
    "zh": "渴望之刃",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HB"
+   ]
   },
   "Explosive Demolition": {
    "zh": "惊天爆破",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ED",
+    "XD"
+   ]
   },
   "Extra Spirit": {
    "zh": "灵力扩增",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ES",
+    "XS"
+   ]
   },
   "Improved Spirit": {
    "zh": "灵力高涨",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "IS"
+   ]
   },
   "Boundless Spirit": {
    "zh": "灵力无边",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "BS"
+   ]
   },
   "Mystic Regeneration": {
    "zh": "秘术愈疗",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "MR"
+   ]
   },
   "Radiant Regeneration": {
    "zh": "容光焕发",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RR"
+   ]
   },
   "Enduring Spirit": {
    "zh": "元灵常驻",
@@ -915,7 +1055,11 @@
   "Extra Regen": {
    "zh": "加速回复",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ER",
+    "XR"
+   ]
   },
   "Spirit Lifesteal": {
    "zh": "元灵吸收",
@@ -923,198 +1067,325 @@
     "元灵吸取生命",
     "吸血"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SLS"
+   ]
   },
   "Mystic Vulnerability": {
    "zh": "秘术脆弱",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "MV"
+   ]
   },
   "Healbane": {
    "zh": "不治魔咒",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HB"
+   ]
   },
   "Mystic Slow": {
    "zh": "秘术缓速",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "MS"
+   ]
   },
   "Escalating Exposure": {
    "zh": "伤上加伤",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "EE",
+    "EX"
+   ]
   },
   "Mystic Expansion": {
    "zh": "秘术扩张",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ME",
+    "MX"
+   ]
   },
   "Greater Expansion": {
    "zh": "强效扩张",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "GE",
+    "GX"
+   ]
   },
   "Compress Cooldown": {
    "zh": "冷却压缩",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "CCD"
+   ]
   },
   "Superior Cooldown": {
    "zh": "超速冷却",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SCD"
+   ]
   },
   "Transcendent Cooldown": {
    "zh": "超凡冷却",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "TCD"
+   ]
   },
   "Extra Charge": {
    "zh": "额外充能",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "EC"
+   ]
   },
   "Rapid Recharge": {
    "zh": "火速充能",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RR"
+   ]
   },
   "Alchemical Fire": {
    "zh": "炼金之火",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "AF"
+   ]
   },
   "Fleetfoot": {
    "zh": "轻盈飞步",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "Active FF",
+    "AFF"
+   ]
   },
   "Kinetic Dash": {
    "zh": "动能冲刺",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "KD"
+   ]
   },
   "Arcane Surge": {
    "zh": "秘法涌动",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "AS"
+   ]
   },
   "Active Reload": {
    "zh": "高速装填",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "AR"
+   ]
   },
   "Slowing Hex": {
    "zh": "减速魔咒",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SH"
+   ]
   },
   "Rusted Barrel": {
    "zh": "锈蚀枪管",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RB"
+   ]
   },
   "Disarming Hex": {
    "zh": "缴械魔咒",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "DH"
+   ]
   },
   "Ethereal Shift": {
    "zh": "身躯虚化",
    "aliases": [
+    "暗影邪典",
     "金身"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ES"
+   ]
   },
   "Rescue Beam": {
    "zh": "营救光束",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RB"
+   ]
   },
   "Refresher": {
    "zh": "刷新环",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RF"
+   ]
   },
   "Cold Front": {
    "zh": "冰天雪地",
    "aliases": [
     "冰甲"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "CF"
+   ]
   },
   "Arctic Blast": {
    "zh": "极地冰暴",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "AB"
+   ]
   },
   "Knockdown": {
    "zh": "天锤压顶",
    "aliases": [
     "锤"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "KD"
+   ]
   },
   "Vortex Web": {
    "zh": "雷织漩涡",
-   "aliases": [],
-   "cat": "item"
+   "aliases": [
+    "真空"
+   ],
+   "cat": "item",
+   "en_aliases": [
+    "VW"
+   ]
   },
   "Cursed Relic": {
    "zh": "天谴圣物",
-   "aliases": [],
-   "cat": "item"
+   "aliases": [
+    "干扰",
+    "扰动"
+   ],
+   "cat": "item",
+   "en_aliases": [
+    "CR"
+   ]
   },
   "Bullet Resist Shredder": {
    "zh": "粉碎护甲",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "BRS"
+   ]
   },
   "Echo Shard": {
    "zh": "回音碎片",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ES"
+   ]
   },
   "Duration Extender": {
    "zh": "余威回荡",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "DE",
+    "DX"
+   ]
   },
   "Superior Duration": {
    "zh": "余威久久",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SD"
+   ]
   },
   "Diviner's Kevlar": {
    "zh": "金刚宝衫",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "DK",
+    "DVK"
+   ]
   },
   "Infuser": {
    "zh": "灵力灌注",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "IF"
+   ]
   },
   "Spirit Strike": {
    "zh": "大伤元气",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SS"
+   ]
   },
   "Spirit Snatch": {
    "zh": "元灵收割",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SS"
+   ]
   },
   "Melee Charge": {
    "zh": "近战蓄力",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "MC"
+   ]
   },
   "Surge of Power": {
    "zh": "灵能涌动",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SP",
+    "SoP"
+   ]
   },
   "Suppressor": {
    "zh": "元灵压制",
@@ -1126,12 +1397,19 @@
    "aliases": [
     "魔力"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "QSR",
+    "QR"
+   ]
   },
   "Magic Carpet": {
    "zh": "魔毯",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "MC"
+   ]
   },
   "Hex-Sealed Knuckles": {
    "zh": "咒印铁拳",
@@ -1141,12 +1419,18 @@
   "Spirit Burn": {
    "zh": "元灵燃烧",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SB"
+   ]
   },
   "Lightning Scroll": {
    "zh": "雷鸣卷轴",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "LS"
+   ]
   },
   "Soul Explosion": {
    "zh": "灵魂爆炸",
@@ -1156,39 +1440,62 @@
   "Mercurial Magnum": {
    "zh": "水银重弹",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "MM"
+   ]
   },
   "Golden Goose Egg": {
    "zh": "金鹅蛋",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "GGE"
+   ]
   },
   "Bullet Lifesteal": {
    "zh": "子弹回复",
    "aliases": [
+    "吸血",
     "子弹吸取生命"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "BLS"
+   ]
   },
   "Healing Rite": {
    "zh": "治疗仪式",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HR"
+   ]
   },
   "Guardian Ward": {
    "zh": "护卫结界",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "GW"
+   ]
   },
   "Divine Barrier": {
    "zh": "神圣屏障",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "DB",
+    "DVB"
+   ]
   },
   "Restorative Locket": {
    "zh": "疗愈护符",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RL"
+   ]
   },
   "Bullet Armor": {
    "zh": "子弹护甲",
@@ -1198,22 +1505,35 @@
   "Bullet Resilience": {
    "zh": "子弹坚甲",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "BR"
+   ]
   },
   "Cheat Death": {
    "zh": "幸免于难",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "CD"
+   ]
   },
   "Healing Booster": {
    "zh": "治疗强化",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HB"
+   ]
   },
   "Extra Health": {
    "zh": "额外生命",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "EH",
+    "XH"
+   ]
   },
   "Toughness": {
    "zh": "坚韧",
@@ -1223,12 +1543,20 @@
   "Debuff Reducer": {
    "zh": "减益缩短",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "DR"
+   ]
   },
   "Dispel Magic": {
    "zh": "驱散魔法",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "DM",
+    "dbr",
+    "debuff remover"
+   ]
   },
   "Decay": {
    "zh": "衰变",
@@ -1243,12 +1571,18 @@
   "Spirit Sap": {
    "zh": "元灵衰竭",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SS"
+   ]
   },
   "Focus Lens": {
    "zh": "聚焦透镜",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "FL"
+   ]
   },
   "Spirit Armor": {
    "zh": "元灵护甲",
@@ -1258,7 +1592,10 @@
   "Spirit Resilience": {
    "zh": "元灵护体",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SR"
+   ]
   },
   "Fortitude": {
    "zh": "坚毅之心",
@@ -1278,7 +1615,10 @@
   "Phantom Strike": {
    "zh": "幻影突袭",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "PS"
+   ]
   },
   "Soul Rebirth": {
    "zh": "原地复活",
@@ -1288,39 +1628,58 @@
   "Return Fire": {
    "zh": "回应射击",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RF"
+   ]
   },
   "Metal Skin": {
    "zh": "铜皮铁骨",
-   "aliases": [
-    "铜墙铁壁"
-   ],
-   "cat": "item"
+   "aliases": [],
+   "cat": "item",
+   "en_aliases": [
+    "MS"
+   ]
   },
   "Battle Vest": {
    "zh": "战斗背心",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "BV"
+   ]
   },
   "Enchanter's Emblem": {
    "zh": "附魔师纹章",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "EE"
+   ]
   },
   "Weapon Shielding": {
    "zh": "武器防护",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "WS"
+   ]
   },
   "Spirit Shielding": {
    "zh": "元灵防护",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SS"
+   ]
   },
   "Unstoppable": {
    "zh": "势不可挡",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "US"
+   ]
   },
   "Colossus": {
    "zh": "巨人",
@@ -1330,12 +1689,18 @@
   "Witchmail": {
    "zh": "巫师护甲",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "WM"
+   ]
   },
   "Healing Tempo": {
    "zh": "治疗律动",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HT"
+   ]
   },
   "Rebuttal": {
    "zh": "对等还击",
@@ -1345,91 +1710,131 @@
   "Plated Armor": {
    "zh": "铁板重甲",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "PA"
+   ]
   },
   "Spellbreaker": {
    "zh": "破咒护符",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SB"
+   ]
   },
   "Counterspell": {
    "zh": "法术反制",
    "aliases": [
     "法反"
    ],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "CS"
+   ]
   },
   "Trophy Collector": {
    "zh": "寻猎季节",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "TC"
+   ]
   },
   "Juggernaut": {
    "zh": "破阵之势",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "JN"
+   ]
   },
   "Indomitable": {
    "zh": "不屈之志",
-   "aliases": [],
-   "cat": "item"
+   "aliases": [
+    "净化"
+   ],
+   "cat": "item",
+   "en_aliases": [
+    "Cleanse"
+   ]
   },
   "Grit": {
    "zh": "刚毅",
-   "aliases": [
-    "隐忍"
-   ],
-   "cat": "item"
+   "aliases": [],
+   "cat": "item",
+   "ability_zh": "隐忍"
   },
   "Sprint Boots": {
    "zh": "疾跑靴",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SB"
+   ]
   },
   "Stamina Mastery": {
    "zh": "跑酷大师",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SM",
+    "Sup Stam"
+   ]
   },
   "Extra Stamina": {
    "zh": "耐力补给",
-   "aliases": [
-    "额外耐力"
-   ],
-   "cat": "item"
+   "aliases": [],
+   "cat": "item",
+   "en_aliases": [
+    "ES",
+    "XS"
+   ]
   },
   "Enduring Speed": {
    "zh": "疾速不怠",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ES"
+   ]
   },
   "Healing Nova": {
    "zh": "治疗之环",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "HN"
+   ]
   },
   "Shadow Weave": {
    "zh": "来去无踪",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "SW"
+   ]
   },
   "Majestic Leap - Disabled": {
    "zh": "升空飞跃 - 已禁用",
-   "aliases": [
-    "升空飞跃",
-    "已禁用"
-   ],
+   "aliases": [],
    "cat": "item"
   },
   "Majestic Leap": {
    "zh": "升空飞跃",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "ML"
+   ]
   },
   "Reactive Barrier": {
    "zh": "应急屏障",
    "aliases": [],
-   "cat": "item"
+   "cat": "item",
+   "en_aliases": [
+    "RB"
+   ]
   },
   "Hexafoil Ward": {
    "zh": "六叶结界",
@@ -1556,6 +1961,1351 @@
    "aliases": [],
    "cat": "item"
   },
+  "Hand Warmers": {
+   "zh": "暖手宝",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Max Fire Rate": {
+   "zh": "最大射速",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Time for Max Fire Rate": {
+   "zh": "最高射速所需时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Icicle Rounds": {
+   "zh": "冰锥弹",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Icicle Chill": {
+   "zh": "冰锥寒意",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Stocking Stuffer": {
+   "zh": "圣诞袜礼物",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Rounds per Trooper or Haunt": {
+   "zh": "每个步兵/魂灵提供子弹：",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Max Stuffed Ammo": {
+   "zh": "最多填充弹药",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Stuffed Round Weapon Damage": {
+   "zh": "填充子弹武器伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Stuffed Stocking": {
+   "zh": "塞满的圣诞袜",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Christmas Cracker": {
+   "zh": "圣诞拉炮",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Hit Window": {
+   "zh": "击中窗口期",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Cracker Popped": {
+   "zh": "拉炮已拉响",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Sleigh Bell": {
+   "zh": "雪橇铃铛",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Damage Per Meter Moved": {
+   "zh": "每移动一米的伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Headshots to Ring": {
+   "zh": "响铃所需头弹数量",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Headshot Window": {
+   "zh": "头弹窗口期",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Bell Ring Time": {
+   "zh": "铃声响起时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Belled": {
+   "zh": "铃铛标记",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Snowblind": {
+   "zh": "雪盲",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Whiteout Duration": {
+   "zh": "雪白持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Boxing Day": {
+   "zh": "节礼日",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Souls In Present": {
+   "zh": "礼物中魂魄",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Permanent Melee Damage": {
+   "zh": "永久近战伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Present Lifetime": {
+   "zh": "礼物持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "+5% Melee Damage": {
+   "zh": "+5% 近战伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Melee Damage": {
+   "zh": "近战伤害",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Presents": {
+   "zh": "礼物",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Yule Log": {
+   "zh": "圣诞柴",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Yule Log's Warmth": {
+   "zh": "圣诞柴的温暖",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Gift of the Magi": {
+   "zh": "麦琪的礼物",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Gift Returned!": {
+   "zh": "礼物已归还！",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Fire Rate Gifted": {
+   "zh": "赠送射速",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Weapon Damage Gifted": {
+   "zh": "赠送武器伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Max Ammo Gifted": {
+   "zh": "赠送最大弹药量",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Gift Duration": {
+   "zh": "赠送持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Fire Rate per Gifted Kill": {
+   "zh": "获赠击倒获得射速",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Weapon Damage per Gifted Kill": {
+   "zh": "获赠击倒武器伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Max Ammo per Gifted Kill": {
+   "zh": "获赠击倒最大弹药量",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Gift Given": {
+   "zh": "已送出礼物",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Snow Shovel": {
+   "zh": "雪铲",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Heavy Melee Damage": {
+   "zh": "近战重击伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Snow Range": {
+   "zh": "雪击距离",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Snowed In": {
+   "zh": "有雪",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Naughty List": {
+   "zh": "淘气名单",
+   "aliases": [],
+   "cat": "item"
+  },
+  "On the Naughty List": {
+   "zh": "你的淘气名单上",
+   "aliases": [],
+   "cat": "status"
+  },
+  "You're on the Naughty List": {
+   "zh": "你在淘气名单上",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Weapon Damage vs Naughty List": {
+   "zh": "对淘气名单的武器伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Bullet Lifesteal vs Naughty List": {
+   "zh": "对淘气名单的子弹吸取生命",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Bonus Souls": {
+   "zh": "额外魂魄",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Naughty List Duration": {
+   "zh": "淘气名单持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "New Year's Countdown": {
+   "zh": "新年倒计时",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Counting Down": {
+   "zh": "倒计时中",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Hits to Fireworks": {
+   "zh": "烟花所需击中次数",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Max Health Damage per Hit": {
+   "zh": "每次击中最大生命值伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Fireworks Max Health Damage": {
+   "zh": "烟花最大生命值伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Countdown Duration": {
+   "zh": "倒计时持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Two Turtle Doves": {
+   "zh": "两只斑鸠",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Pecked": {
+   "zh": "被啄击",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Dove Weapon Damage": {
+   "zh": "鸽子武器伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Dove Seek Angle": {
+   "zh": "鸽子搜寻角度",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Ammo Cost": {
+   "zh": "弹药消耗",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Alt-Fire Rate": {
+   "zh": "副射击射速",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Alt-Fire Shot Damage": {
+   "zh": "副射击枪弹伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Nutcracker": {
+   "zh": "胡桃夹子",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Weapon Hit Damage": {
+   "zh": "武器击中伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Scrooge's Ledger": {
+   "zh": "守财奴的账簿",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Debt": {
+   "zh": "债务",
+   "aliases": [],
+   "cat": "status"
+  },
+  "On Scrooge's Ledger": {
+   "zh": "在守财奴的账簿上",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Debts Collected": {
+   "zh": "收集的债务",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Enemy Income Stolen": {
+   "zh": "盗取敌人收入",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Ledger Duration": {
+   "zh": "账簿持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Secret Santa": {
+   "zh": "神秘圣诞老人",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Weapon Damage vs Secret Santa": {
+   "zh": "对神秘圣诞老人的武器伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Gift Delivered": {
+   "zh": "礼物已送达",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Your Secret Santa Delivered": {
+   "zh": "你的神秘圣诞老人已送达礼物",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Deep Freeze Rounds": {
+   "zh": "深冻弹",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Buildup on Cold Enemies": {
+   "zh": "对寒冷敌人的累积",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Frost": {
+   "zh": "冰霜",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Frozen Solid": {
+   "zh": "冻得结实",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Thawing Out": {
+   "zh": "解冻中",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Frost Immune": {
+   "zh": "免疫冰霜",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Popgun": {
+   "zh": "玩具气枪",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Blast Weapon Damage": {
+   "zh": "冲击武器伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Blast Range": {
+   "zh": "冲击范围",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Air Control Duration": {
+   "zh": "空中控制持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Popgun Launch": {
+   "zh": "玩具枪发射",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Candy Cane Hook": {
+   "zh": "拐杖糖钩",
+   "aliases": [],
+   "cat": "item"
+  },
+  "To All A Good Night": {
+   "zh": "祝大家晚安",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Ability Cooldowns": {
+   "zh": "技能冷却",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Holiday Cheer": {
+   "zh": "节日欢呼",
+   "aliases": [],
+   "cat": "status"
+  },
+  "A Good Night's Sleep": {
+   "zh": "一夜好眠",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Snow Boots": {
+   "zh": "雪地靴",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Displacement Resistance": {
+   "zh": "位移抗性",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Ice Traction": {
+   "zh": "冰面抓地力",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Charity Kettle": {
+   "zh": "慈善水壶",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Souls Set Aside": {
+   "zh": "预留的魂魄",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Kettle Match": {
+   "zh": "水壶配捐",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Souls per Donation": {
+   "zh": "每次捐赠魂魄",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Max Health per Donation": {
+   "zh": "每次捐赠最大生命值",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Your Charity Kettle is full!": {
+   "zh": "你的慈善水壶满了！",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "No Peeking": {
+   "zh": "不许偷看",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Time to Hide": {
+   "zh": "藏起所需时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Hiding Spot Radius": {
+   "zh": "隐藏点范围",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Hiding a Present": {
+   "zh": "隐藏点范围",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Present Hidden": {
+   "zh": "隐藏的礼物",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Christmas Morning": {
+   "zh": "圣诞清晨",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Drop Chance": {
+   "zh": "掉落几率",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Spiked Eggnog": {
+   "zh": "加料蛋奶酒",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Weapon Accuracy": {
+   "zh": "武器精准度",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Stumble Duration": {
+   "zh": "踉跄持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Eggnog Buzz": {
+   "zh": "蛋奶酒微醺",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Return To Sender": {
+   "zh": "原物奉还",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Reflected Bullet Damage": {
+   "zh": "反弹子弹伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Max Parry Hold": {
+   "zh": "最长格挡持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Warm Mittens": {
+   "zh": "保暖手套",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Heavy Melee Bonus": {
+   "zh": "近战重击加成",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Cooldown Per Ally": {
+   "zh": "每个友军冷却时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Toasty": {
+   "zh": "暖洋洋",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Static Sweater": {
+   "zh": "静电毛衣",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Static Shock": {
+   "zh": "静电电击",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Christmas Miracle": {
+   "zh": "圣诞奇迹",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Max Health Restored": {
+   "zh": "恢复的最大生命值",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Christmas Truce": {
+   "zh": "圣诞休战",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Ghost of Christmas Past": {
+   "zh": "昔日圣诞幽灵",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Rewind": {
+   "zh": "倒退",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Long Winter's Nap": {
+   "zh": "冬日长眠",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Anti-Heal Resist": {
+   "zh": "反治疗抗性",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Max Health Healed": {
+   "zh": "最大生命值治疗量",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Enemy Range": {
+   "zh": "敌人范围",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Cooldowns Reduced": {
+   "zh": "冷却时间缩短",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Snooze Duration": {
+   "zh": "打盹持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Snooze Max Health Healed": {
+   "zh": "打盹最大生命值治疗量",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Use item again to snooze": {
+   "zh": "再次使用物品可以打盹",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Snooze": {
+   "zh": "打盹",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Ugly Sweater": {
+   "zh": "丑毛衣",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Can't Look Away": {
+   "zh": "无法移开视线",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Dash Away All": {
+   "zh": "归心似箭",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Dashing Through the Snow": {
+   "zh": "雪中疾驰",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Dash Speed": {
+   "zh": "冲刺速度",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Unlimited Stamina": {
+   "zh": "无限耐力",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Home for Christmas": {
+   "zh": "圣诞归家",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Snow Angel": {
+   "zh": "雪天使",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Snow Angel's Blessing": {
+   "zh": "雪天使的祝福",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Santa's Suit": {
+   "zh": "圣诞老人套装",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Spirit Immunity Duration": {
+   "zh": "元灵免疫持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Chimney-proof": {
+   "zh": "防烟囱",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Gingerbread Man": {
+   "zh": "姜饼人",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Can't Catch Me": {
+   "zh": "抓不到我",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Jolly Old Elf": {
+   "zh": "快乐老精灵",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Ally Heal (Your Max Health)": {
+   "zh": "友军治疗（基于你的最大生命值）",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Santa's Sleigh": {
+   "zh": "圣诞老人的雪橇",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Sleigh Ride": {
+   "zh": "雪橇之旅",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Mistletoe": {
+   "zh": "槲寄生",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Link Radius": {
+   "zh": "羁绊范围",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Shared Healing": {
+   "zh": "共享治疗",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Health After Rescue": {
+   "zh": "救援后生命值",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Damage Immunity After Rescue": {
+   "zh": "救援后伤害免疫",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Under the Mistletoe": {
+   "zh": "槲寄生之下",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Mistletoe's Kiss": {
+   "zh": "槲寄生之吻",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Eight Maids a-Milking": {
+   "zh": "八位挤奶女工",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Max Barrier (Max Health)": {
+   "zh": "最大屏障（最大生命值）",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Fresh Milk": {
+   "zh": "鲜牛奶",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Icicle Drop": {
+   "zh": "冰柱",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Center Radius": {
+   "zh": "中心范围",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Ice Duration": {
+   "zh": "冰面持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Frostbitten": {
+   "zh": "冻伤",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Jack-in-the-Box": {
+   "zh": "惊吓盒",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Surprise!": {
+   "zh": "惊喜！",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Santa's Workshop": {
+   "zh": "圣诞老人的工坊",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Tier 1 Spirit Power": {
+   "zh": "1级元灵力量",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Tier 4 Spirit Power": {
+   "zh": "4级元灵力量",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Elves at Work": {
+   "zh": "精灵忙碌中",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Gift Exchange": {
+   "zh": "礼物交换",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Advent Calendar": {
+   "zh": "倒数日历",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Advent Calendar +1": {
+   "zh": "倒数日历 +1",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Advent Calendar Complete!": {
+   "zh": "倒数日历完成！",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Cooldown Reduction When Complete": {
+   "zh": "完成时冷却时间减少",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Christmas Snare": {
+   "zh": "圣诞陷阱",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Tether Radius": {
+   "zh": "束缚半径",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Tangled in Christmas Lights": {
+   "zh": "被圣诞彩灯缠住",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Tangled Together": {
+   "zh": "缠在一起",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Stroke of Midnight": {
+   "zh": "午夜钟声",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Stroke of Midnight!": {
+   "zh": "午夜钟声！",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Ticking Toward Midnight": {
+   "zh": "临近午夜的滴答声",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Chime Interval": {
+   "zh": "钟鸣间隔",
+   "aliases": [],
+   "cat": "status"
+  },
+  "min": {
+   "zh": "分钟",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Ghost of Christmas Yet To Come": {
+   "zh": "未来圣诞幽灵",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Time Until Death": {
+   "zh": "倒下倒计时",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Christmas Yet To Come": {
+   "zh": "未来圣诞",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Awaiting Their Fate": {
+   "zh": "等待命运的安排",
+   "aliases": [],
+   "cat": "status"
+  },
+  "A Vision of Your Death": {
+   "zh": "你倒下的景象",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "You die here": {
+   "zh": "你会倒在这里",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Safe here": {
+   "zh": "此处安全",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Ghost of Christmas Present": {
+   "zh": "今日圣诞幽灵",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Ghost Delay": {
+   "zh": "幽灵延迟",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Second Helpings": {
+   "zh": "再来一份",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Second Helpings +1": {
+   "zh": "再来一份 +1",
+   "aliases": [],
+   "cat": "status"
+  },
+  "At the Table": {
+   "zh": "入席",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Ultimate Cooldown Cut": {
+   "zh": "终极技能冷却缩减",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Spirit Power per Second Helping": {
+   "zh": "再来一份的元灵力量",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Kill Credit Window": {
+   "zh": "击倒效果窗口期",
+   "aliases": [],
+   "cat": "status"
+  },
+  "At the Table Duration": {
+   "zh": "入席持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Star of Wonder": {
+   "zh": "奇迹之星",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Follow Speed": {
+   "zh": "跟随速度",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Starlit": {
+   "zh": "星光笼罩",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Letter to Santa": {
+   "zh": "给圣诞老人的信",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Delivery Time": {
+   "zh": "送达时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Santa Is On His Way": {
+   "zh": "圣诞老人正在路上",
+   "aliases": [],
+   "cat": "status"
+  },
+  "A Letter to Santa": {
+   "zh": "给圣诞老人的信",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Santa Has Delivered": {
+   "zh": "圣诞老人已送达。",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Rolling Snowball": {
+   "zh": "滚雪球",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Snowed Under": {
+   "zh": "雪上加霜",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Max Width": {
+   "zh": "最大宽度",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Distance to Full Strength": {
+   "zh": "达到全额效果的距离",
+   "aliases": [],
+   "cat": "status"
+  },
+  "North Wind": {
+   "zh": "北风",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Velocity Into the Wind": {
+   "zh": "逆风速度",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Velocity With the Wind": {
+   "zh": "顺风速度",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Chance to Blow Bullets Away": {
+   "zh": "吹飞子弹几率",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Wind Range": {
+   "zh": "风力范围",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Peppermint": {
+   "zh": "薄荷糖",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Stamina Stolen": {
+   "zh": "耐力窃取",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Wind-Up Toy": {
+   "zh": "发条玩具",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Wind-Up Time": {
+   "zh": "上紧发条时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Wound Up": {
+   "zh": "上满发条",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Sugar Cookie": {
+   "zh": "糖饼干",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Sugar Rush": {
+   "zh": "糖分爆发",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Sugar Crash": {
+   "zh": "糖分崩溃",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Snow Day": {
+   "zh": "下雪天",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Enemy Structure Resistances": {
+   "zh": "敌方建筑抗性",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Allied Structure Resistances": {
+   "zh": "我方建筑抗性",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Lump of Coal": {
+   "zh": "煤块",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Gun DPS Dealt": {
+   "zh": "枪械造成每秒伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Cooldown Added": {
+   "zh": "冷却时间增加",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Coal in Your Stocking": {
+   "zh": "圣诞袜中的煤块",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Wish You Were Here": {
+   "zh": "愿你在此",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Frosted": {
+   "zh": "冻伤",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Spirit Damage": {
+   "zh": "元灵伤害",
+   "aliases": [],
+   "cat": "status"
+  },
+  "White Elephant": {
+   "zh": "白象",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Swap Duration": {
+   "zh": "交换持续时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Borrowed Gift": {
+   "zh": "借来的礼物",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Regifted": {
+   "zh": "转赠",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Thought That Counts": {
+   "zh": "心意无价",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Krampusnacht": {
+   "zh": "坎普斯之夜",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Healing Stolen": {
+   "zh": "受疗量偷取",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Rattled": {
+   "zh": "惊惧",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Shake The Globe": {
+   "zh": "摇晃水晶球",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Air Time": {
+   "zh": "滞空时间",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Shaken Up": {
+   "zh": "摇晃加速",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Not A Snowman": {
+   "zh": "不是雪人",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Spirit Power per Second Inside": {
+   "zh": "藏身时每秒元灵力量",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Spirit Resist per Second Inside": {
+   "zh": "藏身时每秒元灵抗性",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Heavy Melees to Break": {
+   "zh": "打破所需近战重击次数",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Thawed Out": {
+   "zh": "已解冻",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Six Geese A-Laying": {
+   "zh": "六只下蛋的鹅",
+   "aliases": [],
+   "cat": "item"
+  },
+  "Six Geese A-Laying (Hatched)": {
+   "zh": "六只下蛋的鹅（已孵化）",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Souls In Each Egg": {
+   "zh": "每枚蛋中的魂魄",
+   "aliases": [],
+   "cat": "status"
+  },
+  "The Broker's Offer": {
+   "zh": "经纪商特惠",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Christmas Broker Items": {
+   "zh": "圣诞经纪商物品",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Christmas Broker Disabled": {
+   "zh": "圣诞经纪商已禁用",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Christmas Broker Enabled": {
+   "zh": "圣诞经纪商已启用",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Christmas Broker": {
+   "zh": "圣诞经纪商",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Show Variance": {
+   "zh": "显示变化",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Reroll Downsides": {
+   "zh": "重新随机负面效果",
+   "aliases": [],
+   "cat": "status"
+  },
+  "Offer": {
+   "zh": "特惠",
+   "aliases": [],
+   "cat": "status"
+  },
+  "T1": {
+   "zh": "1 级",
+   "aliases": [],
+   "cat": "status"
+  },
+  "T2": {
+   "zh": "2 级",
+   "aliases": [],
+   "cat": "status"
+  },
+  "T3": {
+   "zh": "3 级",
+   "aliases": [],
+   "cat": "status"
+  },
+  "T4": {
+   "zh": "4 级",
+   "aliases": [],
+   "cat": "status"
+  },
   "Tank": {
    "zh": "肉盾",
    "aliases": [],
@@ -1563,9 +3313,7 @@
   },
   "Brawler": {
    "zh": "搏斗",
-   "aliases": [
-    "斗士"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Bull-Headed": {
@@ -1576,7 +3324,8 @@
   "Shoulder Charge": {
    "zh": "冲锋陷阵",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "冲锋陷阵"
   },
   "Bonus Damage": {
    "zh": "额外伤害",
@@ -1606,7 +3355,8 @@
   "Siphon Life": {
    "zh": "生命汲取",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "生命汲取"
   },
   "Drain health from nearby enemies": {
    "zh": "吸取附近敌人的生命值",
@@ -1628,7 +3378,8 @@
   "Infernal Resilience": {
    "zh": "顽胄韧甲",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "顽胄韧甲"
   },
   "Damage Regenerated": {
    "zh": "伤害转为恢复",
@@ -1643,7 +3394,8 @@
   "Seismic Impact": {
    "zh": "撼天动地",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "撼天动地"
   },
   "Max Health": {
    "zh": "最大生命值",
@@ -1680,7 +3432,8 @@
   "Static Charge": {
    "zh": "静态电荷",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "静态电荷"
   },
   "Apply a delayed area stun": {
    "zh": "施加延迟触发的范围型眩晕",
@@ -1690,7 +3443,8 @@
   "Lightning Ball": {
    "zh": "球状闪电",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "球状闪电"
   },
   "Lightning Ball Slow": {
    "zh": "球状闪电减速",
@@ -1700,7 +3454,8 @@
   "Power Surge": {
    "zh": "澎湃电力",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "澎湃电力"
   },
   "Chain Lightning": {
    "zh": "连锁闪电",
@@ -1715,7 +3470,8 @@
   "Storm Cloud": {
    "zh": "雷霆风暴",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "雷霆风暴"
   },
   "Storm Cloud Lightning Strike": {
    "zh": "雷霆风暴闪电袭击",
@@ -1725,7 +3481,8 @@
   "Lightning Strike": {
    "zh": "闪电袭击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "闪电袭击"
   },
   "Flight Speed": {
    "zh": "飞行速度",
@@ -1755,19 +3512,19 @@
   "Tempo": {
    "zh": "迅捷律动",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "迅捷律动"
   },
   "Cooldown Reduction per Hit": {
    "zh": "每次击中减少冷却",
-   "aliases": [
-    "每次击中时的冷却时间减少"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Stolen Glance": {
    "zh": "迷魂一瞥",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "迷魂一瞥"
   },
   "Tempted...": {
    "zh": "被魅惑…",
@@ -1807,7 +3564,8 @@
   "Spectral Wall": {
    "zh": "幻影屏障",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "幻影屏障"
   },
   "Stun Duration": {
    "zh": "眩晕时间",
@@ -1822,7 +3580,8 @@
   "Medicinal Specter": {
    "zh": "疗伤幽灵",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "疗伤幽灵"
   },
   "Deploy a healing spirit": {
    "zh": "部署一个治疗之灵",
@@ -1847,7 +3606,8 @@
   "Mini Turret": {
    "zh": "迷你炮塔",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "迷你炮塔"
   },
   "Deploy an automated turret": {
    "zh": "部署一台自动炮塔",
@@ -1882,7 +3642,8 @@
   "Heavy Barrage": {
    "zh": "重炮轰击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "重炮轰击"
   },
   "Bombard an area with rockets": {
    "zh": "用火箭弹轰炸一个区域",
@@ -1934,7 +3695,8 @@
   "Telekinesis": {
    "zh": "念力",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "念力"
   },
   "Being Lifted - Oh No!": {
    "zh": "被抬升至空中——哦不！",
@@ -1954,7 +3716,8 @@
   "Project Mind": {
    "zh": "心灵投射",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "心灵投射"
   },
   "Teleport to the targeted location": {
    "zh": "传送至目标位置",
@@ -1984,7 +3747,8 @@
   "Full Auto": {
    "zh": "全自动",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "全自动"
   },
   "Boost your fire rate": {
    "zh": "提升自身射速",
@@ -1994,7 +3758,8 @@
   "Card Trick": {
    "zh": "卡牌戏法",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "卡牌戏法"
   },
   "Throw homing cards": {
    "zh": "投掷魔法卡牌",
@@ -2043,9 +3808,7 @@
   },
   "Diamond": {
    "zh": "方块",
-   "aliases": [
-    "钻石"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Bullet and Spirit Resist Reduction": {
@@ -2088,7 +3851,8 @@
   "Time Wall": {
    "zh": "时间之墙",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "时间之墙"
   },
   "Wall Width": {
    "zh": "墙体宽度",
@@ -2143,7 +3907,8 @@
   "Pulse Grenade": {
    "zh": "脉冲手雷",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "脉冲手雷"
   },
   "Pulses": {
    "zh": "脉冲数",
@@ -2185,7 +3950,8 @@
   "Paradoxical Swap": {
    "zh": "悖论置换",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "悖论置换"
   },
   "Slowed": {
    "zh": "被减速",
@@ -2212,12 +3978,8 @@
   "Kinetic Carbine": {
    "zh": "动力卡宾枪",
    "aliases": [],
-   "cat": "ability"
-  },
-  "s CooldownIncreases Speed Scaling": {
-   "zh": "秒冷却时间提升速度增强系数",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "动力卡宾枪"
   },
   "CHARGED!": {
    "zh": "充能完毕！",
@@ -2289,7 +4051,8 @@
   "Napalm": {
    "zh": "凝固汽油弹",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "凝固汽油弹"
   },
   "Napalm Damage Amp": {
    "zh": "凝固汽油弹伤害增强",
@@ -2299,12 +4062,8 @@
   "Flame Dash": {
    "zh": "烈焰冲刺",
    "aliases": [],
-   "cat": "ability"
-  },
-  "Dash Speed": {
-   "zh": "冲刺速度",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "烈焰冲刺"
   },
   "Max Dash Speed": {
    "zh": "最大冲刺速度",
@@ -2351,7 +4110,8 @@
   "Afterburn": {
    "zh": "复燃",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "复燃"
   },
   "Afterburn Damage Amp": {
    "zh": "复燃伤害提升",
@@ -2401,7 +4161,8 @@
   "Concussive Combustion": {
    "zh": "震荡燃烧",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "震荡燃烧"
   },
   "Burn DPS": {
    "zh": "每秒燃烧伤害",
@@ -2410,9 +4171,7 @@
   },
   "Assassin": {
    "zh": "精准",
-   "aliases": [
-    "刺客"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Stealthy": {
@@ -2428,7 +4187,8 @@
   "Sleep Dagger": {
    "zh": "沉睡匕首",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "沉睡匕首"
   },
   "Put an enemy to sleep": {
    "zh": "让一名敌人入睡",
@@ -2447,9 +4207,7 @@
   },
   "Asleep": {
    "zh": "沉睡",
-   "aliases": [
-    "沉睡中"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Wake Up Delay": {
@@ -2475,7 +4233,8 @@
   "Fixation": {
    "zh": "锁定",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "锁定"
   },
   "Fixated": {
    "zh": "被锁定",
@@ -2490,15 +4249,11 @@
   "Smoke Bomb": {
    "zh": "烟雾弹",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "烟雾弹"
   },
   "Fade out of sight": {
    "zh": "淡出视线",
-   "aliases": [],
-   "cat": "ability"
-  },
-  "Enable Ability Charges": {
-   "zh": "启用技能充能",
    "aliases": [],
    "cat": "ability"
   },
@@ -2515,7 +4270,8 @@
   "Bullet Dance": {
    "zh": "子弹之舞",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "子弹之舞"
   },
   "Dance Movespeed": {
    "zh": "弹雨移动速度",
@@ -2540,12 +4296,8 @@
   "Kinetic Pulse": {
    "zh": "动能脉冲",
    "aliases": [],
-   "cat": "ability"
-  },
-  "+ Charge": {
-   "zh": "+充能",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "动能脉冲"
   },
   "Pulse Range": {
    "zh": "脉冲距离",
@@ -2565,7 +4317,8 @@
   "Quantum Entanglement": {
    "zh": "量子闪现",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "量子闪现"
   },
   "Ally Distance": {
    "zh": "友军距离",
@@ -2590,7 +4343,8 @@
   "Singularity": {
    "zh": "奇点",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "奇点"
   },
   "Singularity Radius": {
    "zh": "奇点半径",
@@ -2600,12 +4354,8 @@
   "Rejuvenating Aurora": {
    "zh": "回春极光",
    "aliases": [],
-   "cat": "ability"
-  },
-  "Max Health Restored": {
-   "zh": "恢复的最大生命值",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "回春极光"
   },
   "Health Restored": {
    "zh": "恢复的生命值",
@@ -2635,7 +4385,8 @@
   "Binding Word": {
    "zh": "束缚之言",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "束缚之言"
   },
   "Stamina Reduction": {
    "zh": "耐力降低",
@@ -2660,20 +4411,17 @@
   "Willpower": {
    "zh": "意志力",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "意志力"
   },
   "Alchemical Flask": {
    "zh": "炼金瓶",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "炼金瓶"
   },
   "Damage and debuff enemies nearby": {
    "zh": "对附近的敌人造成伤害和负面效果",
-   "aliases": [],
-   "cat": "ability"
-  },
-  "Hit enemies lose Stamina": {
-   "zh": "击中的敌人会失去耐力",
    "aliases": [],
    "cat": "ability"
   },
@@ -2685,7 +4433,8 @@
   "Last Stand": {
    "zh": "屹立不倒",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "屹立不倒"
   },
   "Hero Lifesteal": {
    "zh": "英雄吸取生命",
@@ -2715,7 +4464,8 @@
   "Wrecking Ball": {
    "zh": "破坏球",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "破坏球"
   },
   "Damage": {
    "zh": "伤害",
@@ -2735,7 +4485,8 @@
   "Consume": {
    "zh": "灰飞烟灭",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "灰飞烟灭"
   },
   "Fire Rate per bonus": {
    "zh": "每次加成的射速",
@@ -2744,18 +4495,11 @@
   },
   "Healing": {
    "zh": "治疗",
-   "aliases": [
-    "治疗量"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Max Duration": {
    "zh": "最大持续时间",
-   "aliases": [],
-   "cat": "ability"
-  },
-  "+ additional targets": {
-   "zh": "+额外目标",
    "aliases": [],
    "cat": "ability"
   },
@@ -2777,7 +4521,8 @@
   "Bio Blast": {
    "zh": "生物爆破",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "生物爆破"
   },
   "Enemy Slow per hit": {
    "zh": "每次击中敌人减速",
@@ -2792,7 +4537,8 @@
   "Magnetic Flux": {
    "zh": "磁力流",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "磁力流"
   },
   "Wrecker is Invulnerable during use": {
    "zh": "使用期间，破坏王为无敌",
@@ -2807,7 +4553,8 @@
   "Astral Walk": {
    "zh": "灵体漫步",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "灵体漫步"
   },
   "Damage per second flown": {
    "zh": "每秒飞行累积伤害",
@@ -2817,7 +4564,8 @@
   "Overload": {
    "zh": "过载冲击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "过载冲击"
   },
   "Slow and Damage nearby enemies": {
    "zh": "使附近敌人减速，并对其造成伤害",
@@ -2852,7 +4600,8 @@
   "Grapple": {
    "zh": "鞭长可及",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "鞭长可及"
   },
   "Grapple Damage": {
    "zh": "鞭长可及伤害",
@@ -2867,7 +4616,8 @@
   "Ground Strike": {
    "zh": "震撼大地",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "震撼大地"
   },
   "Damage Per Meter": {
    "zh": "每米伤害",
@@ -2882,7 +4632,8 @@
   "Flog": {
    "zh": "鞭笞",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "鞭笞"
   },
   "Heal vs heroes": {
    "zh": "来自英雄的治疗",
@@ -2907,7 +4658,8 @@
   "Death Slam": {
    "zh": "死亡猛击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "死亡猛击"
   },
   "Impact Radius": {
    "zh": "影响半径",
@@ -2947,12 +4699,14 @@
   "Ice Path": {
    "zh": "冰封路径",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "冰封路径"
   },
   "Frost Grenade": {
    "zh": "冰霜手雷",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "冰霜手雷"
   },
   "Damage and slow enemies": {
    "zh": "对敌人造成伤害并减速",
@@ -2972,7 +4726,8 @@
   "Arctic Beam": {
    "zh": "极寒光束",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "极寒光束"
   },
   "Apply an escalating slow": {
    "zh": "施加不断提高的减速效果",
@@ -3032,7 +4787,8 @@
   "Frozen Shelter": {
    "zh": "冰冻庇护",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "冰冻庇护"
   },
   "Create an impenetrable healing dome": {
    "zh": "形成一个无法穿透的治疗罩",
@@ -3057,7 +4813,8 @@
   "Exploding Uppercut": {
    "zh": "爆炸勾拳",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "爆炸勾拳"
   },
   "Punch someone away from you": {
    "zh": "将别人从身边打飞",
@@ -3092,7 +4849,8 @@
   "Sticky Bomb": {
    "zh": "粘性炸弹",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "粘性炸弹"
   },
   "Bomb on you": {
    "zh": "炸弹附身",
@@ -3107,7 +4865,8 @@
   "Hyper Beam": {
    "zh": "超级光束",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "超级光束"
   },
   "Unleash a massive damaging beam": {
    "zh": "施放破坏力巨大的光束",
@@ -3127,7 +4886,8 @@
   "Grapple Arm": {
    "zh": "抓钩臂",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "抓钩臂"
   },
   "Bullet Shield": {
    "zh": "子弹护盾",
@@ -3135,11 +4895,12 @@
    "cat": "ability"
   },
   "Crackshot": {
-   "zh": "神射手",
+   "zh": "神枪手",
    "aliases": [
-    "神枪手"
+    "神射手"
    ],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "神枪手"
   },
   "Apprehender": {
    "zh": "致力拘捕",
@@ -3149,7 +4910,8 @@
   "Powder Keg": {
    "zh": "火药桶",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "火药桶"
   },
   "Powder Burn": {
    "zh": "火药燃烧",
@@ -3164,20 +4926,17 @@
   "Hat Trick": {
    "zh": "帽子戏法",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "帽子戏法"
   },
   "Bounce Pad": {
    "zh": "弹跳垫",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "弹跳垫"
   },
   "Send yourself and others flying": {
    "zh": "让自己和其他人高飞",
-   "aliases": [],
-   "cat": "ability"
-  },
-  "s Cooldown": {
-   "zh": "秒冷却时间",
    "aliases": [],
    "cat": "ability"
   },
@@ -3221,7 +4980,8 @@
   "Spirit Lasso": {
    "zh": "元灵套索",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "元灵套索"
   },
   "Lasso Chained": {
    "zh": "受到套索束缚",
@@ -3258,12 +5018,14 @@
   "Sekhmet's Spirit": {
    "zh": "塞赫麦特之灵",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "塞赫麦特之灵"
   },
   "Pounce": {
    "zh": "迅猛突袭",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "迅猛突袭"
   },
   "Leap at your enemies": {
    "zh": "跳向敌人",
@@ -3293,7 +5055,8 @@
   "Nekomata Ward": {
    "zh": "猫又守卫",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "猫又守卫"
   },
   "Auto Recall Time": {
    "zh": "自动召回时间",
@@ -3327,9 +5090,7 @@
   },
   "Damage Reduction": {
    "zh": "伤害降低",
-   "aliases": [
-    "伤害降幅"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Recall Ava": {
@@ -3350,7 +5111,8 @@
   "Queen of Shadows": {
    "zh": "幽冥女王",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "幽冥女王"
   },
   "Bullet Resist (Light)": {
    "zh": "子弹抗性（轻）",
@@ -3375,7 +5137,8 @@
   "Gloom Bombs": {
    "zh": "阴郁炸弹",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "阴郁炸弹"
   },
   "Bomb Count": {
    "zh": "炸弹数量",
@@ -3390,7 +5153,8 @@
   "Ava": {
    "zh": "艾娃",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "艾娃"
   },
   "Take control of Ava": {
    "zh": "控制艾娃",
@@ -3400,7 +5164,8 @@
   "Leaping Slash": {
    "zh": "跃进爪击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "跃进爪击"
   },
   "Slash Radius": {
    "zh": "爪击半径",
@@ -3420,7 +5185,8 @@
   "Return to Shadows": {
    "zh": "重返阴影",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "重返阴影"
   },
   "Shadow Duration": {
    "zh": "阴影持续时间",
@@ -3450,12 +5216,14 @@
   "Charged Shot": {
    "zh": "蓄力射击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "蓄力射击"
   },
   "Rain of Arrows": {
    "zh": "箭雨",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "箭雨"
   },
   "Weapon Multishot": {
    "zh": "武器多重射击",
@@ -3465,7 +5233,8 @@
   "Spirit Snare": {
    "zh": "伏灵陷阱",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "伏灵陷阱"
   },
   "Spirit Snare Debuff": {
    "zh": "伏灵陷阱减益效果",
@@ -3492,7 +5261,8 @@
   "Guided Owl": {
    "zh": "遥控夜枭",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "遥控夜枭"
   },
   "Spirit Power Per Kill": {
    "zh": "每次击败获得的元灵力量",
@@ -3515,7 +5285,8 @@
   "Essence Bomb": {
    "zh": "精华炸弹",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "精华炸弹"
   },
   "Toxic Mess": {
    "zh": "毒性区域",
@@ -3525,7 +5296,8 @@
   "Life Drain": {
    "zh": "生命吸取",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "生命吸取"
   },
   "Silenced": {
    "zh": "被沉默",
@@ -3552,7 +5324,8 @@
   "Soul Exchange": {
    "zh": "灵魂互换",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "灵魂互换"
   },
   "Min Health Received": {
    "zh": "最低获得生命值",
@@ -3572,7 +5345,8 @@
   "Malice": {
    "zh": "怨念",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "怨念"
   },
   "Malice Amplification": {
    "zh": "怨念提升",
@@ -3607,7 +5381,8 @@
   "Stake": {
    "zh": "钉桩",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "钉桩"
   },
   "Tethered to the ground": {
    "zh": "束缚于地面",
@@ -3632,7 +5407,8 @@
   "Flight": {
    "zh": "飞行",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "飞行"
   },
   "Spirit Damage Per Bullet": {
    "zh": "每发子弹造成的元灵伤害",
@@ -3647,12 +5423,8 @@
   "Crow Familiar": {
    "zh": "渡鸦仆使",
    "aliases": [],
-   "cat": "ability"
-  },
-  "Reduces Incoming Healing by %": {
-   "zh": "受疗量减少%",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "渡鸦仆使"
   },
   "Bullet Damage Amp": {
    "zh": "子弹伤害提升",
@@ -3662,7 +5434,8 @@
   "Assassinate": {
    "zh": "狙击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "狙击"
   },
   "Max Bonus Damage": {
    "zh": "最大伤害加成",
@@ -3707,7 +5480,8 @@
   "Burrow": {
    "zh": "钻地",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "钻地"
   },
   "Digging...": {
    "zh": "正在挖掘...",
@@ -3729,15 +5503,11 @@
    "aliases": [],
    "cat": "ability"
   },
-  "+ Spin DPS": {
-   "zh": "+旋转每秒伤害",
-   "aliases": [],
-   "cat": "ability"
-  },
   "Scorn": {
    "zh": "蔑视",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "蔑视"
   },
   "Hero Damage to Heal": {
    "zh": "英雄伤害转为治疗",
@@ -3747,7 +5517,8 @@
   "Sand Blast": {
    "zh": "沙暴",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "沙暴"
   },
   "Sand Blasted": {
    "zh": "沙暴",
@@ -3757,7 +5528,8 @@
   "Combo": {
    "zh": "连招",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "连招"
   },
   "Bonus Max Health Per Kill": {
    "zh": "每次击败的最大生命值加成",
@@ -3772,7 +5544,8 @@
   "Mud Shield": {
    "zh": "尘土护盾",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "尘土护盾"
   },
   "Bullet Damage Reduction": {
    "zh": "子弹伤害降低",
@@ -3816,7 +5589,8 @@
   "Serrated Knives": {
    "zh": "尖锋短刀",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "尖锋短刀"
   },
   "Serrated Knives Bleed Damage": {
    "zh": "尖锋短刀流失生命伤害",
@@ -3833,11 +5607,6 @@
    "aliases": [],
    "cat": "ability"
   },
-  "+ Charges": {
-   "zh": "+充能",
-   "aliases": [],
-   "cat": "ability"
-  },
   "Bleed Damage": {
    "zh": "流失生命伤害",
    "aliases": [],
@@ -3851,7 +5620,8 @@
   "Slice and Dice": {
    "zh": "一网打尽",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "一网打尽"
   },
   "On hit": {
    "zh": "命中时",
@@ -3893,7 +5663,8 @@
   "Bloodletting": {
    "zh": "缓伤之法",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "缓伤之法"
   },
   "On Activate": {
    "zh": "激活时",
@@ -3918,7 +5689,8 @@
   "Killing Blow": {
    "zh": "乘胜追击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "乘胜追击"
   },
   "Enraged": {
    "zh": "怒气冲天",
@@ -3958,7 +5730,8 @@
   "Flying Cloak": {
    "zh": "飞行斗篷",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "飞行斗篷"
   },
   "Bonus Weapon Damage": {
    "zh": "额外武器伤害",
@@ -3967,15 +5740,14 @@
   },
   "Teleport": {
    "zh": "传送",
-   "aliases": [
-    "传送动作"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Enchanter's Satchel": {
    "zh": "提箱遁形",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "提箱遁形"
   },
   "Escape Duration": {
    "zh": "躲避持续时间",
@@ -3985,7 +5757,8 @@
   "Barrage": {
    "zh": "弹幕",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "弹幕"
   },
   "Damage Per Projectile": {
    "zh": "每个投射物造成的伤害",
@@ -4020,7 +5793,8 @@
   "Affliction": {
    "zh": "痛苦",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "痛苦"
   },
   "Afflicted": {
    "zh": "痛苦",
@@ -4045,12 +5819,8 @@
   "Dust Devil": {
    "zh": "尘卷风",
    "aliases": [],
-   "cat": "ability"
-  },
-  "+ Damage": {
-   "zh": "+伤害",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "尘卷风"
   },
   "Bullet Evasion Chance": {
    "zh": "子弹闪避几率",
@@ -4080,7 +5850,8 @@
   "Fire Scarabs": {
    "zh": "烈焰圣甲虫",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "烈焰圣甲虫"
   },
   "Health Stealing Duration": {
    "zh": "吸取生命值持续时间",
@@ -4090,7 +5861,8 @@
   "Traveler": {
    "zh": "旅行者",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "旅行者"
   },
   "After Teleport": {
    "zh": "传送后",
@@ -4110,7 +5882,8 @@
   "Djinn's Mark": {
    "zh": "镇尼之印",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "镇尼之印"
   },
   "Apply marks of escalating damage": {
    "zh": "施加不断增加伤害的印记",
@@ -4155,12 +5928,14 @@
   "Entangling Thorns": {
    "zh": "纠缠荆棘",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "纠缠荆棘"
   },
   "Stone Form": {
    "zh": "石像形态",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "石像形态"
   },
   "Max Health Heal": {
    "zh": "最大生命值治疗",
@@ -4170,7 +5945,8 @@
   "Kudzu Connection": {
    "zh": "葛根连结",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "葛根连结"
   },
   "Ability is always active": {
    "zh": "技能始终为生效状态",
@@ -4195,7 +5971,8 @@
   "Air Drop": {
    "zh": "空投",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "空投"
   },
   "Explode Radius": {
    "zh": "爆炸半径",
@@ -4225,12 +6002,14 @@
   "Scalding Spray": {
    "zh": "灼热飞浪",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "灼热飞浪"
   },
   "Breach": {
    "zh": "纵身跃击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "纵身跃击"
   },
   "Launch forward into enemies": {
    "zh": "向前跳跃，冲向敌人",
@@ -4240,7 +6019,8 @@
   "Reefdweller Harpoon": {
    "zh": "礁栖猎叉",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "礁栖猎叉"
   },
   "Reefdweller Harpoon Regen": {
    "zh": "礁栖猎叉恢复",
@@ -4250,7 +6030,8 @@
   "Lurker's Ambush": {
    "zh": "潜影伏击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "潜影伏击"
   },
   "Max Slow Duration": {
    "zh": "最大减速持续时间",
@@ -4260,7 +6041,8 @@
   "Umbrella Maneuver": {
    "zh": "雨伞戏法",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "雨伞戏法"
   },
   "[Not Yet Implemented]": {
    "zh": "[尚未实现]",
@@ -4285,12 +6067,14 @@
   "Scattercharge": {
    "zh": "爆裂散射",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "爆裂散射"
   },
   "Revelation": {
    "zh": "惊雷之示",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "惊雷之示"
   },
   "Time Until Cursed": {
    "zh": "敌人受干扰倒计时",
@@ -4335,7 +6119,8 @@
   "Power Slash": {
    "zh": "剑客无情",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "剑客无情"
   },
   "Slash Length": {
    "zh": "剑击长度",
@@ -4347,15 +6132,11 @@
    "aliases": [],
    "cat": "ability"
   },
-  "s Ability Cooldown": {
-   "zh": "秒技能冷却",
-   "aliases": [],
-   "cat": "ability"
-  },
   "Flying Slash": {
    "zh": "飞跃斩击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "飞跃斩击"
   },
   "Fly towards an enemy target": {
    "zh": "飞向瞄准的敌人",
@@ -4370,7 +6151,8 @@
   "Shadow Transformation": {
    "zh": "暗影变身术",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "暗影变身术"
   },
   "Become invincible and more powerful": {
    "zh": "变得无敌且更为强大",
@@ -4394,9 +6176,7 @@
   },
   "Max HP Heal On Kill": {
    "zh": "击倒时获得最大生命值治疗",
-   "aliases": [
-    "击败时最大生命值治疗"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Max HP Heal On Cast": {
@@ -4412,12 +6192,8 @@
   "Crimson Slash": {
    "zh": "绯色狂刃",
    "aliases": [],
-   "cat": "ability"
-  },
-  "s Cooldown and increases scaling": {
-   "zh": "秒冷却时间并提升增强系数",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "绯色狂刃"
   },
   "Heal on hero hit": {
    "zh": "命中英雄时获得的治疗",
@@ -4442,7 +6218,8 @@
   "Splatter": {
    "zh": "爆汁魔球",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "爆汁魔球"
   },
   "Puddle Radius": {
    "zh": "黏液污渍半径",
@@ -4457,12 +6234,14 @@
   "The Cube": {
    "zh": "复元立方",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "复元立方"
   },
   "Goo Ball": {
    "zh": "浓浆滚滚",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "浓浆滚滚"
   },
   "Roll around and cause chaos": {
    "zh": "滚来滚去，天翻地覆",
@@ -4477,12 +6256,8 @@
   "Puddle Punch": {
    "zh": "绿水神拳",
    "aliases": [],
-   "cat": "ability"
-  },
-  "+ Charge and + Damage": {
-   "zh": "+充能+伤害",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "绿水神拳"
   },
   "Rolling Time": {
    "zh": "滚动时间",
@@ -4497,7 +6272,8 @@
   "Sleight of Hand": {
    "zh": "妙手奇技",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "妙手奇技"
   },
   "Empowered Round": {
    "zh": "强化子弹",
@@ -4512,7 +6288,8 @@
   "Flame Imp": {
    "zh": "烈焰小魔",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "烈焰小魔"
   },
   "Spreading Flames": {
    "zh": "蔓延火焰",
@@ -4532,7 +6309,8 @@
   "Hellfire Salvo": {
    "zh": "狱火飞降",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "狱火飞降"
   },
   "Demon Rounds": {
    "zh": "恶魔子弹",
@@ -4547,7 +6325,8 @@
   "Demontrigger Blitz": {
    "zh": "魔弹疾袭",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "魔弹疾袭"
   },
   "Take Cover..!": {
    "zh": "找掩护…！",
@@ -4562,7 +6341,8 @@
   "Infernal Brand": {
    "zh": "炼狱烙印",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "炼狱烙印"
   },
   "Demon Mark": {
    "zh": "炼狱烙印",
@@ -4607,7 +6387,8 @@
   "Hook Blade": {
    "zh": "连攻飞刃",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "连攻飞刃"
   },
   "Throw an additional 2 Daggers": {
    "zh": "额外投掷两把利刃",
@@ -4617,7 +6398,8 @@
   "Slither": {
    "zh": "蛇影疾行",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "蛇影疾行"
   },
   "Snakeform": {
    "zh": "灵蛇化身",
@@ -4637,7 +6419,8 @@
   "Lethal Venom": {
    "zh": "危险蛇毒",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "危险蛇毒"
   },
   "Minimum Venom Damage": {
    "zh": "最小毒液伤害",
@@ -4667,7 +6450,8 @@
   "Petrify": {
    "zh": "石化",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "石化"
   },
   "Petrify Duration": {
    "zh": "石化持续时间",
@@ -4687,7 +6471,8 @@
   "Petrifying Bola": {
    "zh": "石化飞索",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "石化飞索"
   },
   "Petrify Damage": {
    "zh": "石化伤害",
@@ -4707,7 +6492,8 @@
   "Screwjab Dagger": {
    "zh": "突刺匕首",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "突刺匕首"
   },
   "Throw a slowing dagger": {
    "zh": "投掷出具有减速效果的匕首",
@@ -4732,7 +6518,8 @@
   "Vexing Bolt": {
    "zh": "乱心雷矢",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "乱心雷矢"
   },
   "Max Redirects": {
    "zh": "最大重定向次数",
@@ -4751,9 +6538,7 @@
   },
   "Time for Max Damage": {
    "zh": "最大伤害时间",
-   "aliases": [
-    "最高伤害所需时间"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Misdirection": {
@@ -4774,7 +6559,8 @@
   "Spectral Assistant": {
    "zh": "幽灵助手",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "幽灵助手"
   },
   "Summon your faithful assistant": {
    "zh": "召唤你忠实的助手",
@@ -4799,7 +6585,8 @@
   "Escape Artist": {
    "zh": "金蝉脱壳",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "金蝉脱壳"
   },
   "Ready to Escape": {
    "zh": "准备逃跑",
@@ -4824,7 +6611,8 @@
   "Rabbit Hex": {
    "zh": "诡兔咒术",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "诡兔咒术"
   },
   "Hexed!": {
    "zh": "扰动！",
@@ -4844,12 +6632,14 @@
   "Captive Audience": {
    "zh": "生死舞台",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "生死舞台"
   },
   "The Great Homunculus!": {
    "zh": "人造巨灵！",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "人造巨灵！"
   },
   "Copy Health": {
    "zh": "克隆体生命值",
@@ -4866,7 +6656,8 @@
   "Grand Finale!": {
    "zh": "终极大秀！",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "终极大秀！"
   },
   "Magic Bolts": {
    "zh": "魔法闪电",
@@ -4881,7 +6672,8 @@
   "Audience Participation": {
    "zh": "模仿大师",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "模仿大师"
   },
   "Tada!": {
    "zh": "嗒哒！",
@@ -4916,7 +6708,8 @@
   "Bottled Phantasmicide": {
    "zh": "缓速毒瓶",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "缓速毒瓶"
   },
   "Radius Growth": {
    "zh": "半径增长率",
@@ -4931,7 +6724,8 @@
   "Pest Barrier": {
    "zh": "虫障",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "虫障"
   },
   "Apply a damaging barrier": {
    "zh": "施加一道会造成伤害的屏障",
@@ -4941,7 +6735,8 @@
   "Spectral Silk": {
    "zh": "诡异丝线",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "诡异丝线"
   },
   "Fear": {
    "zh": "惊恐万状",
@@ -4961,7 +6756,8 @@
   "Silktrap": {
    "zh": "盘丝设困",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "盘丝设困"
   },
   "Minimum Web Distance": {
    "zh": "最小丝网距离",
@@ -4991,7 +6787,8 @@
   "Crawling Plague": {
    "zh": "灵异爬虫",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "灵异爬虫"
   },
   "Spiders Released": {
    "zh": "释放的蜘蛛数量",
@@ -5033,11 +6830,6 @@
    "aliases": [],
    "cat": "ability"
   },
-  "Summon + Spiders": {
-   "zh": "召唤+只蜘蛛",
-   "aliases": [],
-   "cat": "ability"
-  },
   "Harasser": {
    "zh": "骚扰",
    "aliases": [],
@@ -5056,17 +6848,14 @@
   "Double Dagger": {
    "zh": "双刃飞袭",
    "aliases": [],
-   "cat": "ability"
-  },
-  "+ Damage & Bonus Damage": {
-   "zh": "+伤害和额外伤害",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "双刃飞袭"
   },
   "Love Bites": {
    "zh": "爱的轻啮",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "爱的轻啮"
   },
   "Love Bites (On-Hit)": {
    "zh": "爱的轻啮（击中时）",
@@ -5076,12 +6865,14 @@
   "Sanguine Retreat": {
    "zh": "绯红蝠影",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "绯红蝠影"
   },
   "Nox Nostra": {
    "zh": "夜晚霸主",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "夜晚霸主"
   },
   "Total Bats Released": {
    "zh": "蝙蝠释放总数",
@@ -5131,7 +6922,8 @@
   "Chain Gang": {
    "zh": "锁链囚徒",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "锁链囚徒"
   },
   "Chained Time": {
    "zh": "锁住时长",
@@ -5158,7 +6950,8 @@
   "Blasted": {
    "zh": "烂醉",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "烂醉"
   },
   "Pissed": {
    "zh": "生气",
@@ -5178,7 +6971,8 @@
   "Bashdown": {
    "zh": "向下猛击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "向下猛击"
   },
   "Sigil Amp": {
    "zh": "魔印增强",
@@ -5198,12 +6992,8 @@
   "Rising Ram": {
    "zh": "暴动之羊",
    "aliases": [],
-   "cat": "ability"
-  },
-  "s Charge Duration": {
-   "zh": "秒冲刺持续时间",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "暴动之羊"
   },
   "Ram Damage Boost": {
    "zh": "公羊伤害提升",
@@ -5238,12 +7028,8 @@
   "Call Bell": {
    "zh": "呼叫铃",
    "aliases": [],
-   "cat": "ability"
-  },
-  "+ Impact Damage+ Explosion Damage": {
-   "zh": "+撞击伤害+爆炸伤害",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "呼叫铃"
   },
   "On Impact": {
    "zh": "撞击时",
@@ -5260,15 +7046,11 @@
    "aliases": [],
    "cat": "ability"
   },
-  "Weapon Accuracy": {
-   "zh": "武器精准度",
-   "aliases": [],
-   "cat": "ability"
-  },
   "Luggage Cart": {
    "zh": "行李车",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "行李车"
   },
   "On Wall Hit": {
    "zh": "撞到墙壁时：",
@@ -5278,7 +7060,8 @@
   "Doorway": {
    "zh": "任意门",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "任意门"
   },
   "Clear placement": {
    "zh": "清除放置",
@@ -5303,12 +7086,8 @@
   "Hotel Guest": {
    "zh": "酒店宾客",
    "aliases": [],
-   "cat": "ability"
-  },
-  "Stamina Drain and Cooldown": {
-   "zh": "耐力消耗秒冷却时间",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "酒店宾客"
   },
   "Escape the Hotel": {
    "zh": "逃离酒店",
@@ -5343,7 +7122,8 @@
   "Flakshot": {
    "zh": "弹跳飞弹",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "弹跳飞弹"
   },
   "Ricochet Chance": {
    "zh": "反弹几率",
@@ -5353,7 +7133,8 @@
   "Lifethread": {
    "zh": "荡索",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "荡索"
   },
   "Max Movement Speed": {
    "zh": "最大移动速度",
@@ -5363,12 +7144,14 @@
   "Jeté": {
    "zh": "凌空越步",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "凌空越步"
   },
   "Acrobat": {
    "zh": "闪转腾挪",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "闪转腾挪"
   },
   "Fire Rate per Stack": {
    "zh": "每层叠加获得的射速",
@@ -5398,7 +7181,8 @@
   "Pain Battery": {
    "zh": "疼痛蓄积",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "疼痛蓄积"
   },
   "Missing Health as Healing": {
    "zh": "缺失生命值转为治疗",
@@ -5443,32 +7227,28 @@
   "Jumpstart": {
    "zh": "快速启动",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "快速启动"
   },
   "Aura of Suffering": {
    "zh": "苦楚灵氲",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "苦楚灵氲"
   },
   "Damage Taken": {
    "zh": "承受的伤害",
-   "aliases": [
-    "受到伤害"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Shocking Reanimation": {
    "zh": "骇然复苏",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "骇然复苏"
   },
   "Cooldown Refund Chance": {
    "zh": "冷却时间减免几率",
-   "aliases": [],
-   "cat": "ability"
-  },
-  "+ Damage+ Stun s Cooldown": {
-   "zh": "+伤害+秒眩晕时间秒冷却时间",
    "aliases": [],
    "cat": "ability"
   },
@@ -5495,13 +7275,12 @@
   "Rend": {
    "zh": "撕裂",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "撕裂"
   },
   "Close Range": {
    "zh": "近程",
-   "aliases": [
-    "近距离"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Lifesteal Duration": {
@@ -5517,6 +7296,12 @@
   "Stalker's Mark": {
    "zh": "潜行印记",
    "aliases": [],
+   "cat": "ability",
+   "ability_zh": "潜行印记"
+  },
+  "Current Health per second": {
+   "zh": "每秒当前生命值",
+   "aliases": [],
    "cat": "ability"
   },
   "Ambush": {
@@ -5527,7 +7312,8 @@
   "Bloodscent": {
    "zh": "腥气",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "腥气"
   },
   "Amplified Damage": {
    "zh": "伤害加深",
@@ -5592,7 +7378,8 @@
   "Eternal Night": {
    "zh": "永恒之夜",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "永恒之夜"
   },
   "Reduced Vision": {
    "zh": "视野降低",
@@ -5612,12 +7399,14 @@
   "Shadow Slashes": {
    "zh": "暗影挥击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "暗影挥击"
   },
   "Deep's Embrace": {
    "zh": "深渊之拥",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "深渊之拥"
   },
   "Helpful": {
    "zh": "雪中送炭",
@@ -5632,7 +7421,8 @@
   "Bookwyrm": {
    "zh": "书龙",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "书龙"
   },
   "Conjure Dragon": {
    "zh": "唤龙术",
@@ -5647,7 +7437,8 @@
   "Plot Armor": {
    "zh": "主角护体",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "主角护体"
   },
   "Defend": {
    "zh": "防守",
@@ -5672,12 +7463,14 @@
   "Captivating Read": {
    "zh": "迷人读物",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "迷人读物"
   },
   "Rallying Charge": {
    "zh": "集结冲锋",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "集结冲锋"
   },
   "Knight Spread": {
    "zh": "骑士宽度",
@@ -5697,7 +7490,8 @@
   "Naptime": {
    "zh": "小睡片刻",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "小睡片刻"
   },
   "Taking a snooze...": {
    "zh": "打个盹儿……",
@@ -5717,17 +7511,14 @@
   "Pillow Toss": {
    "zh": "枕头大战",
    "aliases": [],
-   "cat": "ability"
-  },
-  "+ Damage and +1 Charge": {
-   "zh": "+伤害+1 充能",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "枕头大战"
   },
   "Tag Along": {
    "zh": "紧跟同伴",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "紧跟同伴"
   },
   "Tag Along Recast": {
    "zh": "重新施放紧跟同伴",
@@ -5772,12 +7563,14 @@
   "Hop To Ally": {
    "zh": "跳到友军",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "跳到友军"
   },
   "Lil Helpers": {
    "zh": "小小帮手",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "小小帮手"
   },
   "Enemy Spirit Stolen": {
    "zh": "吸取敌人元灵",
@@ -5812,7 +7605,8 @@
   "Jar of Dead": {
    "zh": "故人之罐",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "故人之罐"
   },
   "Collection Range": {
    "zh": "收集半径",
@@ -5867,7 +7661,8 @@
   "Grasping Hands": {
    "zh": "束缚之爪",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "束缚之爪"
   },
   "Wall Length": {
    "zh": "爪墙长度",
@@ -5882,7 +7677,8 @@
   "Essence Theft": {
    "zh": "精华转移",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "精华转移"
   },
   "Max Weapon Damage Stolen": {
    "zh": "最高武器伤害吸取",
@@ -5912,7 +7708,8 @@
   "Borrowed Decree": {
    "zh": "代行敕令",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "代行敕令"
   },
   "Max Gravestones": {
    "zh": "最大墓碑数",
@@ -5932,7 +7729,8 @@
   "Gravedigging": {
    "zh": "掘墓",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "掘墓"
   },
   "Ghouls Raised": {
    "zh": "复活土灵数",
@@ -5974,11 +7772,6 @@
    "aliases": [],
    "cat": "ability"
   },
-  "Melee Damage": {
-   "zh": "近战伤害",
-   "aliases": [],
-   "cat": "ability"
-  },
   "Summon Health": {
    "zh": "召唤物生命值",
    "aliases": [],
@@ -5987,17 +7780,20 @@
   "Borrow Life": {
    "zh": "借命",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "借命"
   },
   "Back Off!": {
    "zh": "退后！",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "退后！"
   },
   "Haunting Spectres": {
    "zh": "作祟幽影",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "作祟幽影"
   },
   "Haunting Spirits": {
    "zh": "作祟鬼影",
@@ -6032,12 +7828,14 @@
   "Lycan Curse": {
    "zh": "狼人咒缚",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "狼人咒缚"
   },
   "End the Curse": {
    "zh": "终止咒缚",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "终止咒缚"
   },
   "Unleash!": {
    "zh": "释放！",
@@ -6057,15 +7855,11 @@
   "Entangling Bola": {
    "zh": "缠结兽索",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "缠结兽索"
   },
   "Boot Kick": {
    "zh": "狼爪飞踢",
-   "aliases": [],
-   "cat": "ability"
-  },
-  "On Hero Hit: Restore Stamina": {
-   "zh": "击中英雄时：恢复耐力",
    "aliases": [],
    "cat": "ability"
   },
@@ -6077,7 +7871,8 @@
   "Slam Fire": {
    "zh": "火力凶猛",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "火力凶猛"
   },
   "Gun Spread": {
    "zh": "枪口扩散",
@@ -6107,7 +7902,8 @@
   "Go For The Throat": {
    "zh": "直击要害",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "直击要害"
   },
   "Health Percentage for Max Damage": {
    "zh": "最大伤害的生命值百分比",
@@ -6117,32 +7913,32 @@
   "Mauling Leap": {
    "zh": "撕咬跃击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "撕咬跃击"
   },
   "Tail Whack": {
    "zh": "长尾猛击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "长尾猛击"
   },
   "On The Hunt": {
    "zh": "狩猎中途",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "狩猎中途"
   },
   "Crushing Leap": {
    "zh": "粉碎跃击",
    "aliases": [],
-   "cat": "ability"
-  },
-  "Applies s Stun": {
-   "zh": "施加秒眩晕",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "粉碎跃击"
   },
   "Gutshot": {
    "zh": "重创一击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "重创一击"
   },
   "Wall Stun Range": {
    "zh": "墙壁眩晕距离",
@@ -6152,7 +7948,8 @@
   "Potent Vapors": {
    "zh": "灵雾舒愈",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "灵雾舒愈"
   },
   "Healing Amount": {
    "zh": "治疗量",
@@ -6167,7 +7964,8 @@
   "Teargas Grenade": {
    "zh": "催泪手雷",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "催泪手雷"
   },
   "Teargas": {
    "zh": "催泪瓦斯",
@@ -6182,7 +7980,8 @@
   "Witching Hour": {
    "zh": "猎巫时刻",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "猎巫时刻"
   },
   "Total Shots": {
    "zh": "总发射次数",
@@ -6197,7 +7996,8 @@
   "Ira Domini": {
    "zh": "主的愤怒",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "主的愤怒"
   },
   "All Stakes are Blessed": {
    "zh": "所有木桩都受过福佑",
@@ -6222,12 +8022,14 @@
   "Blessed Tac-Vest": {
    "zh": "神佑背心",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "神佑背心"
   },
   "Choking Incense": {
    "zh": "窒息熏香",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "窒息熏香"
   },
   "On Debuff: Silences Stamina Usage": {
    "zh": "施加减益时：沉默耐力使用",
@@ -6237,7 +8039,8 @@
   "Consecrating Grenade": {
    "zh": "祝圣榴弹",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "祝圣榴弹"
   },
   "Consecrating Grenade - Pure": {
    "zh": "祝圣榴弹 - 纯粹",
@@ -6252,19 +8055,19 @@
   "Hex-Lined Snap Trap": {
    "zh": "六角陷阱",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "六角陷阱"
   },
   "Revealed": {
    "zh": "显示",
-   "aliases": [
-    "现身"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "Light Eater": {
    "zh": "吞噬光芒",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "吞噬光芒"
   },
   "On Bullet Hit": {
    "zh": "子弹击中时",
@@ -6279,7 +8082,8 @@
   "Dazzling Trick": {
    "zh": "炫目戏法",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "炫目戏法"
   },
   "On Explode": {
    "zh": "爆炸时",
@@ -6294,7 +8098,8 @@
   "Shining Wonder": {
    "zh": "耀光奇迹",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "耀光奇迹"
   },
   "Bounce Range": {
    "zh": "弹跳距离",
@@ -6304,7 +8109,8 @@
   "Radiant Daggers": {
    "zh": "明辉匕首",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "明辉匕首"
   },
   "Luminous Strike Burn": {
    "zh": "明光打击灼烧",
@@ -6324,7 +8130,8 @@
   "Disengaging Sigil": {
    "zh": "脱战符文",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "脱战符文"
   },
   "On Player Hit": {
    "zh": "击中玩家时",
@@ -6339,12 +8146,8 @@
   "Flawless Advance": {
    "zh": "无瑕突进",
    "aliases": [],
-   "cat": "ability"
-  },
-  "Perfect Hit on Hero: Heal": {
-   "zh": "完美击中英雄时：治疗",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "无瑕突进"
   },
   "Recast": {
    "zh": "重新施放",
@@ -6404,7 +8207,8 @@
   "Riposte": {
    "zh": "还击",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "还击"
   },
   "Lunging Stab Cooldown": {
    "zh": "迅击突刺冷却时间",
@@ -6429,7 +8233,8 @@
   "Itani Lo Sahn": {
    "zh": "见证精彩",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "见证精彩"
   },
   "Delayed Damage": {
    "zh": "延后伤害",
@@ -6464,7 +8269,8 @@
   "Scrap Grenade": {
    "zh": "废料手雷",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "废料手雷"
   },
   "Detonation Damage": {
    "zh": "引爆伤害",
@@ -6494,7 +8300,8 @@
   "Rat Swarm": {
    "zh": "鼠群",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "鼠群"
   },
   "Bite Interval per Rat": {
    "zh": "每只老鼠啃咬间隔",
@@ -6519,7 +8326,8 @@
   "Royal Pestments": {
    "zh": "皇家鼠甲",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "皇家鼠甲"
   },
   "Max Health as Barrier": {
    "zh": "最大生命值转屏障",
@@ -6539,7 +8347,8 @@
   "Rule, Ratannia!": {
    "zh": "统治，拉塔尼亚！",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "统治，拉塔尼亚！"
   },
   "Banner Aura": {
    "zh": "旗帜光环",
@@ -6594,7 +8403,8 @@
   "Threadsap": {
    "zh": "丝液",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "丝液"
   },
   "Threadsap (On-Hit)": {
    "zh": "丝液（击中）",
@@ -6606,8 +8416,18 @@
    "aliases": [],
    "cat": "ability"
   },
+  "Weapon Damage Stolen per Hit": {
+   "zh": "每次击中吸取的武器伤害",
+   "aliases": [],
+   "cat": "ability"
+  },
   "Stolen Spirit Effectiveness": {
    "zh": "吸取元灵效果",
+   "aliases": [],
+   "cat": "ability"
+  },
+  "Stolen Weapon Damage Effectiveness": {
+   "zh": "吸取武器伤害威力",
    "aliases": [],
    "cat": "ability"
   },
@@ -6631,6 +8451,11 @@
    "aliases": [],
    "cat": "ability"
   },
+  "Stolen Weapon Damage": {
+   "zh": "吸取武器伤害",
+   "aliases": [],
+   "cat": "ability"
+  },
   "Threadsap Pull": {
    "zh": "丝液拉拽",
    "aliases": [],
@@ -6644,7 +8469,8 @@
   "Granny Long Legs": {
    "zh": "长腿老妪",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "长腿老妪"
   },
   "Bonus Spirit Damage Per Bullet": {
    "zh": "每发子弹的额外元灵伤害",
@@ -6676,11 +8502,6 @@
    "aliases": [],
    "cat": "ability"
   },
-  "Heavy Melee Damage": {
-   "zh": "近战重击伤害",
-   "aliases": [],
-   "cat": "ability"
-  },
   "Heavy Melee Movement Slow": {
    "zh": "近战重击减速",
    "aliases": [],
@@ -6709,7 +8530,8 @@
   "Baba's Brew": {
    "zh": "婆婆泡茶",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "婆婆泡茶"
   },
   "Burn Spirit Resist": {
    "zh": "灼烧元灵抗性",
@@ -6789,7 +8611,8 @@
   "Feed The Birds": {
    "zh": "喂鸟",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "喂鸟"
   },
   "Release Early": {
    "zh": "提前释放",
@@ -6844,7 +8667,8 @@
   "Move Piece": {
    "zh": "移动棋子",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "移动棋子"
   },
   "Move": {
    "zh": "移动",
@@ -6874,7 +8698,8 @@
   "Setup Bishop": {
    "zh": "摆放象",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "摆放象"
   },
   "Setup Bishop - Squares": {
    "zh": "摆放象 - 方格",
@@ -6904,22 +8729,19 @@
   "Kingside Knight": {
    "zh": "王翼马",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "王翼马"
   },
   "Move King": {
    "zh": "移动王",
    "aliases": [],
    "cat": "ability"
   },
-  "+ Barrier+ Stamina": {
-   "zh": "+屏障+耐力",
-   "aliases": [],
-   "cat": "ability"
-  },
   "Rook Battery": {
    "zh": "车阵",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "车阵"
   },
   "Min Immobilize": {
    "zh": "最短定身",
@@ -6948,11 +8770,6 @@
   },
   "Develop Queen": {
    "zh": "出后",
-   "aliases": [],
-   "cat": "ability"
-  },
-  "+ Moves+ Square Range": {
-   "zh": "+步数+方格范围",
    "aliases": [],
    "cat": "ability"
   },
@@ -7004,12 +8821,8 @@
   "Strix Salvo": {
    "zh": "林鸮齐射",
    "aliases": [],
-   "cat": "ability"
-  },
-  "+ Damage+ Marked Damage": {
-   "zh": "+伤害+标记伤害",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "林鸮齐射"
   },
   "Missiles Launched": {
    "zh": "发射导弹数",
@@ -7049,7 +8862,8 @@
   "Jettison Fuel": {
    "zh": "抛洒燃料",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "抛洒燃料"
   },
   "Charge Shot Explosion Radius": {
    "zh": "蓄力射击爆炸半径",
@@ -7064,7 +8878,8 @@
   "Chimera Mk1": {
    "zh": "奇美拉1型",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "奇美拉1型"
   },
   "Heat vents faster while grounded": {
    "zh": "落地时热量排放更快",
@@ -7116,7 +8931,8 @@
   "Close The Deal": {
    "zh": "致命成交",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "致命成交"
   },
   "Overheated": {
    "zh": "过热",
@@ -7146,7 +8962,8 @@
   "Living Ink": {
    "zh": "浓墨重彩",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "浓墨重彩"
   },
   "Max Drawing Size": {
    "zh": "最大绘图尺寸",
@@ -7161,7 +8978,8 @@
   "Flow State": {
    "zh": "行云流水",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "行云流水"
   },
   "Ground Aura Duration": {
    "zh": "地面光环持续时间",
@@ -7171,7 +8989,8 @@
   "Still Life": {
    "zh": "静物",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "静物"
   },
   "Buildup Per Ability": {
    "zh": "每个技能的累积量",
@@ -7236,7 +9055,8 @@
   "Abstract Landscape": {
    "zh": "点墨成境",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "点墨成境"
   },
   "Display Radius": {
    "zh": "墨迹半径",
@@ -7251,7 +9071,8 @@
   "Leech Therapy": {
    "zh": "水蛭疗法",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "水蛭疗法"
   },
   "Leech Pickup Bonus": {
    "zh": "水蛭拾取奖励",
@@ -7299,27 +9120,28 @@
    "cat": "ability"
   },
   "Lurking Terrors": {
-   "zh": "恐惧潜伏",
+   "zh": "惊惧潜伏",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "惊惧潜伏"
   },
   "Fear Duration Per Leech": {
-   "zh": "每只水蛭恐惧持续时间",
+   "zh": "每只水蛭惊惧持续时间",
    "aliases": [],
    "cat": "ability"
   },
   "Fear Duration": {
-   "zh": "恐惧持续时间",
+   "zh": "惊惧持续时间",
    "aliases": [],
    "cat": "ability"
   },
   "Fear Buildup Time": {
-   "zh": "恐惧积累时间",
+   "zh": "惊惧积累时间",
    "aliases": [],
    "cat": "ability"
   },
   "Fear Buildup Decay Time": {
-   "zh": "恐惧积累衰减时间",
+   "zh": "惊惧积累衰减时间",
    "aliases": [],
    "cat": "ability"
   },
@@ -7339,7 +9161,7 @@
    "cat": "ability"
   },
   "Feared": {
-   "zh": "被恐惧",
+   "zh": "被惊惧",
    "aliases": [],
    "cat": "ability"
   },
@@ -7351,12 +9173,8 @@
   "Healing Needles": {
    "zh": "疗伤针头",
    "aliases": [],
-   "cat": "ability"
-  },
-  "+ Max Charge": {
-   "zh": "+最大能量",
-   "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "疗伤针头"
   },
   "Charge Per Leech": {
    "zh": "每只水蛭能量",
@@ -7436,7 +9254,8 @@
   "Wretched Vapors": {
    "zh": "污浊蒸汽",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "污浊蒸汽"
   },
   "Specter Rush": {
    "zh": "阴影狂飙",
@@ -7516,7 +9335,8 @@
   "Case Closed": {
    "zh": "水落石出",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "水落石出"
   },
   "The Rake": {
    "zh": "欲海捞金",
@@ -7526,12 +9346,14 @@
   "Services Rendered": {
    "zh": "使命达成",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "使命达成"
   },
   "Humble Pie": {
    "zh": "谦卑之训",
    "aliases": [],
-   "cat": "ability"
+   "cat": "ability",
+   "ability_zh": "谦卑之训"
   },
   "Sweetest Lie": {
    "zh": "至甜谎言",
@@ -7720,9 +9542,7 @@
   },
   "Mobility": {
    "zh": "灵动",
-   "aliases": [
-    "机动"
-   ],
+   "aliases": [],
    "cat": "ability"
   },
   "A Cut Above": {
@@ -8142,9 +9962,7 @@
   },
   "Ability Range": {
    "zh": "技能距离",
-   "aliases": [
-    "技能有效范围"
-   ],
+   "aliases": [],
    "cat": "status"
   },
   "Max Charges Increase": {
@@ -8159,11 +9977,6 @@
   },
   "Health": {
    "zh": "生命值",
-   "aliases": [],
-   "cat": "status"
-  },
-  "Spirit Damage": {
-   "zh": "元灵伤害",
    "aliases": [],
    "cat": "status"
   },
@@ -8319,9 +10132,7 @@
   },
   "Damage to Players": {
    "zh": "对玩家角色造成的伤害",
-   "aliases": [
-    "对玩家造成的伤害"
-   ],
+   "aliases": [],
    "cat": "status"
   },
   "Damage to non-Players": {
@@ -8825,9 +10636,7 @@
   },
   "Charge Delay": {
    "zh": "充能冷却",
-   "aliases": [
-    "充能延迟"
-   ],
+   "aliases": [],
    "cat": "status"
   },
   "Charge-Up Time": {
@@ -9057,11 +10866,6 @@
    "aliases": [],
    "cat": "status"
   },
-  "Max Fire Rate": {
-   "zh": "最大射速",
-   "aliases": [],
-   "cat": "status"
-  },
   "Max Bullet Resist": {
    "zh": "最大子弹抗性",
    "aliases": [],
@@ -9239,11 +11043,6 @@
    "aliases": [],
    "cat": "status"
   },
-  "Bonus Souls": {
-   "zh": "额外魂魄",
-   "aliases": [],
-   "cat": "status"
-  },
   "Enemy Distance": {
    "zh": "敌军距离",
    "aliases": [],
@@ -9251,11 +11050,6 @@
   },
   "Footstep Sound Distance": {
    "zh": "脚步声距离",
-   "aliases": [],
-   "cat": "status"
-  },
-  "Heavy Melee Bonus": {
-   "zh": "近战重击加成",
    "aliases": [],
    "cat": "status"
   },
@@ -9442,549 +11236,542 @@
   "Ammo Per Soul": {
    "zh": "每个魂魄获得的弹药",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spirit Power Per Soul": {
    "zh": "每个魂魄获得的元灵力量",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heal on Melee Hit": {
    "zh": "近战命中时获得的治疗",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Resist Reduction Duration": {
    "zh": "抗性降低持续时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Silence Building...": {
    "zh": "正在累积沉默效果…",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "-Spirit Damage": {
    "zh": "-元灵伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Damage Penalty": {
    "zh": "伤害损失",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heroic Active": {
    "zh": "英雄主动",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heroic Firerate": {
    "zh": "英雄射速",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Teleport Range": {
    "zh": "传送范围",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Current Health Bonus Damage": {
    "zh": "当前生命值额外伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Toxic building...": {
    "zh": "正在累积毒性…",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Serrated building...": {
    "zh": "正在积累毒弹堆叠…",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spiritual Overflow Building...": {
    "zh": "正在累积元灵漫溢效果…",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Ricochet Damage": {
    "zh": "反弹伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Ricochet Range": {
    "zh": "反弹范围",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Shrink Duration": {
    "zh": "缩小持续时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Base Bullet Damage": {
    "zh": "基础子弹伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Healing From Heroes": {
    "zh": "来自英雄的治疗",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heal Per Headshot": {
    "zh": "每次头弹治疗量",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spirit Resist on Headshot": {
    "zh": "头弹的元灵抗性",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Frenzied": {
    "zh": "背水一战",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spirit Amp": {
    "zh": "元灵增强",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Bullet Slow Proc": {
    "zh": "子弹减速特效",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Glass Cannon +1": {
    "zh": "玻璃大炮 +1",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Max HP Steal Per Bullet": {
    "zh": "每发子弹吸取最大生命值",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Max HP Steal": {
    "zh": "最大生命值吸取",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Bonus Headshot Damage": {
    "zh": "额外头弹伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Disarm Duration": {
    "zh": "缴械持续时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Melee Hit Heal": {
    "zh": "近战击中治疗",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Max Weapon Damage": {
    "zh": "最高武器伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Invis Move Speed": {
    "zh": "隐身移动速度",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Splitshot Multi-Hit Bonus": {
    "zh": "裂光弹雨多重击中加成",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Fire Rate During Multishots": {
    "zh": "多重射击时的射速",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Bonus Radius": {
    "zh": "加成半径",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Extra Ammo Consumed": {
    "zh": "消耗的额外弹药",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heavy Melee Distance": {
    "zh": "近战重击距离",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Bonus Heavy Damage": {
    "zh": "额外重击伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Crushing Fists - Stun!": {
    "zh": "碎骨重拳 - 眩晕！",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heal On Hero Kill": {
    "zh": "击败英雄时获得治疗",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Max Frequency Per Target": {
    "zh": "每个目标的最高频率",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spirit Resist On Spirit Damage": {
    "zh": "受到元灵伤害时元灵抗性减少",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Cooldown Reduction For Charged Abilities": {
    "zh": "充能技能的冷却时间减少",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Arcane Surge!": {
    "zh": "秘法涌动！",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Ability Surged!": {
    "zh": "技能涌动！",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Cast Window": {
    "zh": "施放窗口",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Damage On Expire": {
    "zh": "结束后伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "-Fire Rate": {
    "zh": "-射速",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Bonus Spirit Duration": {
    "zh": "额外元灵持续时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Pull Target": {
    "zh": "拉拽目标",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Frozen Bonus Damage": {
    "zh": "冻结额外伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Cursed!": {
    "zh": "受到干扰！",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Curse Backlash": {
    "zh": "天谴圣物反噬",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Reduced bullet armor": {
    "zh": "子弹护甲减少",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spirit Resist Steal": {
    "zh": "元灵抗性吸取",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spirit Power Steal": {
    "zh": "元灵力量吸取",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Summoning Magic Carpet": {
    "zh": "正在召唤魔毯",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Bonus Fly Speed": {
    "zh": "飞行速度加成",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Summoning": {
    "zh": "召唤中",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Stored Spirit Damage": {
    "zh": "储存的元灵伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Knuckles Unsealed!": {
    "zh": "铁拳解封！",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spirit Burn Immune": {
    "zh": "元灵燃烧免疫",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Minimum DPS": {
    "zh": "最低每秒伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Mystic Slow effects": {
    "zh": "秘术缓速效果",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Move Speed on Spirit Damage": {
    "zh": "造成元灵伤害时的移动速度",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Delay Before Effect": {
    "zh": "造成效果前延迟",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Ultimate Spirit Power": {
    "zh": "终极元灵力量",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Hero Explosion Multiplier": {
    "zh": "英雄爆炸系数",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Souls To Gain": {
    "zh": "可获得魂魄",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heal Per Stack": {
    "zh": "每层叠加治疗量",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Min Stamina Restore": {
    "zh": "最低耐力恢复",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Max Stamina Restore": {
    "zh": "最高耐力恢复",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Death Immunity Duration": {
    "zh": "击败免疫持续时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heal Reduction Duration": {
    "zh": "治疗降低持续时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Max Health per second": {
    "zh": "每秒最大生命值",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Increased Respawn Time": {
    "zh": "重生时间增加",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Become immune to bullets.": {
    "zh": "获得对子弹的免疫。",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Time Frame": {
    "zh": "时间范围",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Damage Parried as Heal": {
    "zh": "转化为治疗的格挡伤害量",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Souls per Minute": {
    "zh": "每分钟收集的魂魄",
-   "aliases": [
-    "每分钟收集魂魄"
-   ],
-   "cat": "item"
+   "aliases": [],
+   "cat": "status"
   },
   "Heal yourself and nearby allies.": {
    "zh": "对自己和附近友军进行治疗。",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Shadow Weave - Stealth": {
    "zh": "来去无踪 - 潜行",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Shadow Weave - Ambush": {
    "zh": "来去无踪 - 伏击",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Ambush Spirit Power": {
    "zh": "伏击元灵力量",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Ambush Weapon Damage": {
    "zh": "伏击武器伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Ambush Melee Damage": {
    "zh": "伏击近战伤害",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Ambush Duration": {
    "zh": "伏击持续时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Time to Full Ambush": {
    "zh": "全额伏击所需时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Stealth Duration": {
    "zh": "潜行持续时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spot Radius": {
    "zh": "有效半径",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Drop Down": {
    "zh": "迅速下降",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Anti-Spirit Sigil": {
    "zh": "反灵符",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Hexafoil Ward Broken!": {
    "zh": "六叶结界破损！",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Label!": {
    "zh": "标签！",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heal On Level": {
    "zh": "升级时治疗",
    "aliases": [],
-   "cat": "item"
-  },
-  "Gain infinite ammo and .": {
-   "zh": "获得无限弹药和。",
-   "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Deflection Percent": {
    "zh": "转向几率",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "On-Hit Prevention Percent": {
    "zh": "命中效果阻止几率",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Teleport straight ahead.": {
    "zh": "向正前方传送。",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "You have infinite ammo.": {
    "zh": "拥有不限量弹药。",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Ally Percentage": {
    "zh": "友军百分比",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Respawn Time": {
    "zh": "重生时间",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Pierces through parry.": {
    "zh": "会穿透格挡。",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Bonus Charges": {
    "zh": "额外充能点数",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Heal Increase Per Minute": {
    "zh": "每分钟治疗量提升",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Spirit Power Increase Per Minute": {
    "zh": "每分钟元灵力量提升",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Fire Rate Increase Per Minute": {
    "zh": "每分钟射速提升",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Move Speed Increase Per Minute": {
    "zh": "每分钟移动速度提升",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "Place Poster": {
    "zh": "地点海报",
    "aliases": [],
-   "cat": "item"
+   "cat": "status"
   },
   "OK": {
    "zh": "知道了",
@@ -10033,9 +11820,7 @@
   },
   "Online": {
    "zh": "在线",
-   "aliases": [
-    "人在线"
-   ],
+   "aliases": [],
    "cat": "ui"
   },
   "Busy": {
@@ -10045,11 +11830,6 @@
   },
   "Away": {
    "zh": "离开",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Snooze": {
-   "zh": "打盹",
    "aliases": [],
    "cat": "ui"
   },
@@ -10243,8 +12023,8 @@
   "Kills": {
    "zh": "击败次数",
    "aliases": [
-    "击败",
-    "击倒次数"
+    "击倒次数",
+    "击败"
    ],
    "cat": "ui"
   },
@@ -10265,11 +12045,6 @@
   },
   "A": {
    "zh": "助攻",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Round": {
-   "zh": "第回合",
    "aliases": [],
    "cat": "ui"
   },
@@ -10594,11 +12369,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Won": {
-   "zh": "获胜",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Draw": {
    "zh": "平局",
    "aliases": [],
@@ -10614,13 +12384,13 @@
    "aliases": [],
    "cat": "ui"
   },
-  "by": {
-   "zh": "暂停了比赛",
+  "Game is unpausing": {
+   "zh": "游戏即将结束暂停",
    "aliases": [],
    "cat": "ui"
   },
-  "Game is unpausing": {
-   "zh": "游戏即将结束暂停",
+  "No Line of Sight": {
+   "zh": "无视线",
    "aliases": [],
    "cat": "ui"
   },
@@ -10654,16 +12424,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Can't Pause for more seconds": {
-   "zh": "秒后才能暂停",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Can't Unpause for more seconds": {
-   "zh": "秒后才能结束暂停",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Match Will End": {
    "zh": "比赛即将结束",
    "aliases": [],
@@ -10676,9 +12436,7 @@
   },
   "TO NEXT": {
    "zh": "下一恩赐",
-   "aliases": [
-    "到下个恩赐还需"
-   ],
+   "aliases": [],
    "cat": "ui"
   },
   "Boons Received": {
@@ -10708,6 +12466,11 @@
   },
   "Assassinate!": {
    "zh": "狙击！",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Low Health": {
+   "zh": "生命值过低",
    "aliases": [],
    "cat": "ui"
   },
@@ -10771,11 +12534,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "HOLD to Ride": {
-   "zh": "按住即可搭乘",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Disabled while flying": {
    "zh": "飞行时禁用",
    "aliases": [],
@@ -10786,30 +12544,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "HOLD": {
-   "zh": "按住",
-   "aliases": [
-    "暂挂"
-   ],
-   "cat": "ui"
-  },
-  "Press to Shop": {
-   "zh": "按下进行选购",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Press to Corrupt Items": {
-   "zh": "按下可以异化物品",
-   "aliases": [],
-   "cat": "ui"
-  },
   "DEATH CAM": {
    "zh": "击倒视角",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Holdto decide their fate": {
-   "zh": "按住决定该玩家的命运",
    "aliases": [],
    "cat": "ui"
   },
@@ -10900,11 +12636,6 @@
   },
   "Quickbuy": {
    "zh": "快速购买",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Press to Purchase": {
-   "zh": "按下进行购买",
    "aliases": [],
    "cat": "ui"
   },
@@ -11058,11 +12789,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Holdfor Queue": {
-   "zh": "按住查看队列",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Buy": {
    "zh": "购买",
    "aliases": [],
@@ -11070,11 +12796,6 @@
   },
   "Can't purchase in combat": {
    "zh": "战斗时无法购买",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "to Open Shop": {
-   "zh": "打开商店",
    "aliases": [],
    "cat": "ui"
   },
@@ -11163,23 +12884,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Stat Rewards max at Boon": {
-   "zh": "属性奖励在个恩赐时达到最大值",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "TOTAL SOULS": {
-   "zh": "总魂魄数",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Max Reached": {
    "zh": "已达到最大奖励",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Level": {
-   "zh": "级",
    "aliases": [],
    "cat": "ui"
   },
@@ -11197,6 +12903,16 @@
   },
   "Boon": {
    "zh": "恩赐",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Secondary Fire Damage": {
+   "zh": "副武器伤害",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Charged Shot Damage": {
+   "zh": "蓄力射击伤害",
    "aliases": [],
    "cat": "ui"
   },
@@ -11334,28 +13050,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Imbued by": {
-   "zh": "加强",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Imbued upon": {
-   "zh": "已加强",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Damage Warning": {
    "zh": "伤害警告",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "to purchase": {
-   "zh": "购买",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "to sell": {
-   "zh": "出售",
    "aliases": [],
    "cat": "ui"
   },
@@ -11451,9 +13147,7 @@
   },
   "Players": {
    "zh": "玩家",
-   "aliases": [
-    "名玩家"
-   ],
+   "aliases": [],
    "cat": "ui"
   },
   "Party": {
@@ -11513,11 +13207,6 @@
   },
   "Play with Friends": {
    "zh": "与好友同玩",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "In-Game": {
-   "zh": "人游戏中",
    "aliases": [],
    "cat": "ui"
   },
@@ -11591,11 +13280,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Final rank will be awarded": {
-   "zh": "最终段位授予时间：",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Calibrating": {
    "zh": "校准中",
    "aliases": [],
@@ -11625,11 +13309,6 @@
   },
   "Season has Ended": {
    "zh": "赛季已经结束",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "remaining": {
-   "zh": "还剩余",
    "aliases": [],
    "cat": "ui"
   },
@@ -11678,11 +13357,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Season starts in": {
-   "zh": "赛季将于后开始",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Did not participate.": {
    "zh": "没有参加。",
    "aliases": [],
@@ -11700,23 +13374,11 @@
   },
   "Wins": {
    "zh": "获胜次数",
-   "aliases": [
-    "场胜利"
-   ],
+   "aliases": [],
    "cat": "ui"
   },
   "Win Streak": {
    "zh": "连胜",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "+pts": {
-   "zh": "+积分",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "+ Wins": {
-   "zh": "+胜利",
    "aliases": [],
    "cat": "ui"
   },
@@ -11728,13 +13390,6 @@
   "Calibration Complete": {
    "zh": "校准完成",
    "aliases": [],
-   "cat": "ui"
-  },
-  "pts": {
-   "zh": "点积分",
-   "aliases": [
-    "分"
-   ],
    "cat": "ui"
   },
   "Ranked Season History": {
@@ -11919,6 +13574,11 @@
    "aliases": [],
    "cat": "ui"
   },
+  "Decide Later": {
+   "zh": "稍后决定",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Bonus!": {
    "zh": "额外！",
    "aliases": [],
@@ -11961,7 +13621,9 @@
   },
   "Very Fun": {
    "zh": "很有趣",
-   "aliases": [],
+   "aliases": [
+    "很好玩"
+   ],
    "cat": "ui"
   },
   "Awful": {
@@ -11986,6 +13648,21 @@
   },
   "Powerful": {
    "zh": "强",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Dislike": {
+   "zh": "不喜欢",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Like": {
+   "zh": "喜欢",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Very Unfun": {
+   "zh": "不好玩",
    "aliases": [],
    "cat": "ui"
   },
@@ -12215,6 +13892,11 @@
   },
   "Auto Select Region": {
    "zh": "自动选择地区",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Dubai": {
+   "zh": "迪拜",
    "aliases": [],
    "cat": "ui"
   },
@@ -12473,11 +14155,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "has accepted your invitation": {
-   "zh": "已接受你的邀请",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Kicked from Party": {
    "zh": "被踢出队伍",
    "aliases": [],
@@ -12485,11 +14162,6 @@
   },
   "Match Cancelled": {
    "zh": "匹配已取消",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "cancelled the match": {
-   "zh": "取消了匹配",
    "aliases": [],
    "cat": "ui"
   },
@@ -12745,11 +14417,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Changed Heroes": {
-   "zh": "已更换英雄",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Banned Heroes": {
    "zh": "被禁英雄",
    "aliases": [],
@@ -12797,11 +14464,6 @@
   },
   "Ignore Invite": {
    "zh": "忽略邀请",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "takes": {
-   "zh": "获得金钱",
    "aliases": [],
    "cat": "ui"
   },
@@ -12910,26 +14572,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "The Broker has opened shop...": {
-   "zh": "经纪商已开张营业……",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "The Broker Has Restocked...": {
-   "zh": "经纪商已补货……",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "You may corrupt another item": {
-   "zh": "可以再异化一件物品",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Hold to view modified stats": {
-   "zh": "按住可以查看修改后的数值",
-   "aliases": [],
-   "cat": "ui"
-  },
   "ADJUSTED BY": {
    "zh": "调整源：",
    "aliases": [],
@@ -12940,18 +14582,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Trooper #": {
-   "zh": "步兵 #",
-   "aliases": [],
-   "cat": "ui"
-  },
   "MidBoss": {
    "zh": "中区头目",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Haunt #": {
-   "zh": "魂灵 #",
    "aliases": [],
    "cat": "ui"
   },
@@ -13172,6 +14804,11 @@
    ],
    "cat": "ui"
   },
+  "Roar": {
+   "zh": "咆哮",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Protected": {
    "zh": "受到保护",
    "aliases": [],
@@ -13205,20 +14842,6 @@
   "Enemy Team": {
    "zh": "敌方队伍",
    "aliases": [],
-   "cat": "ui"
-  },
-  "Hold to Unlock an Ability": {
-   "zh": "按住解锁技能",
-   "aliases": [
-    "按住可以解锁技能"
-   ],
-   "cat": "ui"
-  },
-  "Hold to Upgrade an Ability": {
-   "zh": "按住升级技能",
-   "aliases": [
-    "按住可以升级技能"
-   ],
    "cat": "ui"
   },
   "Locked": {
@@ -13668,16 +15291,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Playtest begins": {
-   "zh": "游戏开始时间：",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Matchmaking open until": {
-   "zh": "匹配开放至：",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Local Time": {
    "zh": "本地时间",
    "aliases": [],
@@ -13718,16 +15331,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "players in queue": {
-   "zh": "队列中有名玩家",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "player in queue": {
-   "zh": "队列中有名玩家",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Waiting for Party": {
    "zh": "等待组队",
    "aliases": [],
@@ -13735,16 +15338,6 @@
   },
   "Connecting to Server": {
    "zh": "正在连接至服务器",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "to Cancel Search": {
-   "zh": "取消搜索",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Hold to Cancel Search": {
-   "zh": "按住取消搜索",
    "aliases": [],
    "cat": "ui"
   },
@@ -13810,11 +15403,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "to Rejoin or Abandon": {
-   "zh": "重新加入或放弃",
-   "aliases": [],
-   "cat": "ui"
-  },
   "View Library": {
    "zh": "查看图书馆",
    "aliases": [],
@@ -13842,11 +15430,6 @@
   },
   "Coop Bot Match": {
    "zh": "合作人机对战",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "x :)": {
-   "zh": "倍 :)",
    "aliases": [],
    "cat": "ui"
   },
@@ -13970,6 +15553,11 @@
    "aliases": [],
    "cat": "ui"
   },
+  "Join Match": {
+   "zh": "加入比赛",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Your Party Code": {
    "zh": "你的队伍代码",
    "aliases": [],
@@ -14050,8 +15638,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "to Manage Invites": {
-   "zh": "管理邀请",
+  "Hold": {
+   "zh": "暂挂",
    "aliases": [],
    "cat": "ui"
   },
@@ -14182,6 +15770,11 @@
   },
   "Player Reported!": {
    "zh": "已举报玩家！",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Total Souls": {
+   "zh": "总魂魄数",
    "aliases": [],
    "cat": "ui"
   },
@@ -14317,6 +15910,21 @@
    "aliases": [],
    "cat": "ui"
   },
+  "Damage Mitigated by Source": {
+   "zh": "按来源统计的减免伤害",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Crowd Control Dealt": {
+   "zh": "造成的连控效果",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Crowd Control Received": {
+   "zh": "受到的连控效果",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Commends": {
    "zh": "称赞",
    "aliases": [],
@@ -14379,11 +15987,6 @@
   },
   "Requesting Replay": {
    "zh": "正在请求回放",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Decompressing - %": {
-   "zh": "正在解压缩 - %",
    "aliases": [],
    "cat": "ui"
   },
@@ -14479,6 +16082,21 @@
    "aliases": [],
    "cat": "ui"
   },
+  "Immunity": {
+   "zh": "免疫",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Evasion": {
+   "zh": "闪避",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Other Items & Abilities": {
+   "zh": "其他物品和技能",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Last Hits": {
    "zh": "稳获数",
    "aliases": [],
@@ -14541,9 +16159,7 @@
   },
   "Live Now": {
    "zh": "正在直播",
-   "aliases": [
-    "场比赛正在进行"
-   ],
+   "aliases": [],
    "cat": "ui"
   },
   "Bot Match": {
@@ -14641,11 +16257,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "xp": {
-   "zh": "点经验",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Play Again": {
    "zh": "再玩一局",
    "aliases": [],
@@ -14706,11 +16317,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Press to Vote": {
-   "zh": "按下进行投票",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Basic": {
    "zh": "基础",
    "aliases": [],
@@ -14761,6 +16367,11 @@
    "aliases": [],
    "cat": "ui"
   },
+  "Secondary Fire": {
+   "zh": "副武器射击",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Hero Builds": {
    "zh": "英雄出装",
    "aliases": [],
@@ -14796,11 +16407,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Category": {
-   "zh": "类别",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Edit Item": {
    "zh": "编辑物品",
    "aliases": [],
@@ -14821,16 +16427,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Beginner Build": {
-   "zh": "新手出装",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Copy of 's Build": {
-   "zh": "的出装副本",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Invalid Persona Name": {
    "zh": "无效的角色名称",
    "aliases": [],
@@ -14838,11 +16434,6 @@
   },
   "Unknown": {
    "zh": "未知",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Created from MatchID .": {
-   "zh": "创建自ID为的比赛。",
    "aliases": [],
    "cat": "ui"
   },
@@ -14898,16 +16489,6 @@
   },
   "Optional": {
    "zh": "可选",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "New Build": {
-   "zh": "新出装",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Copy of []": {
-   "zh": "[]的副本",
    "aliases": [],
    "cat": "ui"
   },
@@ -15228,11 +16809,6 @@
   },
   "Headshots": {
    "zh": "头弹",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Recent Changes": {
-   "zh": "的近期修改",
    "aliases": [],
    "cat": "ui"
   },
@@ -15621,16 +17197,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Shop & Upgrade": {
-   "zh": "购买和升级",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Replay Death": {
-   "zh": "击倒回放",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Holstering Weapon...": {
    "zh": "收起武器…",
    "aliases": [],
@@ -15768,11 +17334,6 @@
   },
   "Cleansing Souls": {
    "zh": "净化魂魄",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Press to cancel": {
-   "zh": "按下取消",
    "aliases": [],
    "cat": "ui"
   },
@@ -16041,26 +17602,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Hold to climb over obstacles.": {
-   "zh": "按住攀爬登上平台。",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Hold to upgrade your abilities.": {
-   "zh": "按住升级技能。",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Press to boost. Requires Stamina.": {
-   "zh": "按下加速。需要耐力。",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Hold to boost arrow speed.": {
-   "zh": "按住提升箭速。",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Increased fire rate": {
    "zh": "射速提高",
    "aliases": [],
@@ -16133,9 +17674,7 @@
   },
   "Change Team": {
    "zh": "更换队伍",
-   "aliases": [
-    "更换阵营"
-   ],
+   "aliases": [],
    "cat": "ui"
   },
   "+2 Spirit Power": {
@@ -16178,6 +17717,11 @@
    "aliases": [],
    "cat": "ui"
   },
+  "+0.5% Ability Range": {
+   "zh": "+0.5% 技能距离",
+   "aliases": [],
+   "cat": "ui"
+  },
   "+0.1m Move Speed": {
    "zh": "+0.1米移动速度",
    "aliases": [],
@@ -16213,6 +17757,21 @@
    "aliases": [],
    "cat": "ui"
   },
+  "+1% Bullet Resist": {
+   "zh": "+1% 子弹抗性",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "+1% Spirit Resist": {
+   "zh": "+1% 元灵抗性",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "+0.75% Ability Range": {
+   "zh": "+0.75% 技能距离",
+   "aliases": [],
+   "cat": "ui"
+  },
   "+0.2m Move Speed": {
    "zh": "+0.2米移动速度",
    "aliases": [],
@@ -16245,6 +17804,26 @@
   },
   "+6% Weapon Damage": {
    "zh": "+6% 武器伤害",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "+1.5% Bullet Resist": {
+   "zh": "+1.5% 子弹抗性",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "+1.5% Spirit Resist": {
+   "zh": "+1.5% 元灵抗性",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "+1% Ability Range": {
+   "zh": "+1% 技能距离",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "+0.4m Move Speed": {
+   "zh": "+0.4米移动速度",
    "aliases": [],
    "cat": "ui"
   },
@@ -16316,6 +17895,7 @@
   "Toggle zoom": {
    "zh": "切换缩放",
    "aliases": [
+    "瞄准",
     "缩放锁定"
    ],
    "cat": "ui"
@@ -16490,6 +18070,11 @@
    "aliases": [],
    "cat": "ui"
   },
+  "Category": {
+   "zh": "类别",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Command": {
    "zh": "指令",
    "aliases": [],
@@ -16567,11 +18152,6 @@
   },
   "Already bound to this command.": {
    "zh": "已绑定到该指令。",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Remove this binding from ?": {
-   "zh": "确定要移除此绑定吗？",
    "aliases": [],
    "cat": "ui"
   },
@@ -16695,6 +18275,11 @@
    "aliases": [],
    "cat": "ui"
   },
+  "Item 5": {
+   "zh": "物品 5",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Move forward": {
    "zh": "向前移动",
    "aliases": [],
@@ -16752,6 +18337,11 @@
   },
   "Alternate cast": {
    "zh": "副施放",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Replay death": {
+   "zh": "击倒回放",
    "aliases": [],
    "cat": "ui"
   },
@@ -16867,7 +18457,9 @@
   },
   "Cosmetic": {
    "zh": "装饰品",
-   "aliases": [],
+   "aliases": [
+    "雪球海报喷漆"
+   ],
    "cat": "ui"
   },
   "Replay Next Target": {
@@ -16952,12 +18544,17 @@
   },
   "Voice chat (team)": {
    "zh": "语音聊天（队伍）",
-   "aliases": [],
+   "aliases": [
+    "按下说话"
+   ],
    "cat": "ui"
   },
   "Voice chat (party)": {
    "zh": "语音聊天（组队）",
-   "aliases": [],
+   "aliases": [
+    "开黑",
+    "按下说话"
+   ],
    "cat": "ui"
   },
   "Interact": {
@@ -17130,11 +18727,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Press to unmute": {
-   "zh": "按下取消静音",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Push to talk": {
    "zh": "按下说话",
    "aliases": [],
@@ -17157,11 +18749,6 @@
   },
   "Unknown Key": {
    "zh": "未知键",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "This modifier conflicts with": {
-   "zh": "此修饰键与冲突",
    "aliases": [],
    "cat": "ui"
   },
@@ -17255,18 +18842,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Press to jump.": {
-   "zh": "按下跳跃。",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Crouch": {
    "zh": "下蹲",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Hold to crouch.": {
-   "zh": "按住下蹲。",
    "aliases": [],
    "cat": "ui"
   },
@@ -17325,33 +18902,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Previous Player": {
-   "zh": "上一名玩家",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Next Player": {
-   "zh": "下一名玩家",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Spectating": {
    "zh": "正在观看",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Change Camera": {
-   "zh": "更换视角",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Zoom Out": {
-   "zh": "缩小",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Zoom In": {
-   "zh": "放大",
    "aliases": [],
    "cat": "ui"
   },
@@ -17425,16 +18977,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Enemy Tier": {
-   "zh": "敌方级",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Your Tier": {
-   "zh": "我方级",
-   "aliases": [],
-   "cat": "ui"
-  },
   "DESTROYED": {
    "zh": "已摧毁",
    "aliases": [],
@@ -17447,11 +18989,6 @@
   },
   "Extra Slot Unlocked": {
    "zh": "额外栏位已解锁",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Vanguard arriving soon to Lane": {
-   "zh": "先锋即将抵达",
    "aliases": [],
    "cat": "ui"
   },
@@ -17477,11 +19014,6 @@
   },
   "Standard": {
    "zh": "标准",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "In Queue": {
-   "zh": "名玩家在队列中",
    "aliases": [],
    "cat": "ui"
   },
@@ -17707,9 +19239,7 @@
   },
   "Voice Lines": {
    "zh": "语音台词",
-   "aliases": [
-    "条语音台词"
-   ],
+   "aliases": [],
    "cat": "ui"
   },
   "Patrons": {
@@ -17897,11 +19427,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Games Played": {
-   "zh": "已游玩场比赛",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Please wait...": {
    "zh": "请稍等...",
    "aliases": [],
@@ -17929,11 +19454,6 @@
   },
   "Viewable when season ends": {
    "zh": "赛季结束时可查看",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "received rank during .": {
-   "zh": "在期间获得了段位。",
    "aliases": [],
    "cat": "ui"
   },
@@ -18109,38 +19629,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "T1": {
-   "zh": "1 级",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "T2": {
-   "zh": "2 级",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "T3": {
-   "zh": "3 级",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "T4": {
-   "zh": "4 级",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Requires Component": {
-   "zh": "需要组件",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Abandon this match?": {
    "zh": "放弃这场比赛?",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Abandon with Penalty ()": {
-   "zh": "放弃并受到惩罚（）",
    "aliases": [],
    "cat": "ui"
   },
@@ -18216,16 +19706,6 @@
   },
   "ROSTER EMPTY": {
    "zh": "阵容为空",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "HEROES IN ROSTER": {
-   "zh": "阵容中有名英雄",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "HERO IN ROSTER": {
-   "zh": "阵容中有名英雄",
    "aliases": [],
    "cat": "ui"
   },
@@ -18604,6 +20084,101 @@
    "aliases": [],
    "cat": "ui"
   },
+  "Bot Drills": {
+   "zh": "机器人演习",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Select Drill": {
+   "zh": "选择演习",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "No Drill": {
+   "zh": "没有演习",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Danny - Dive Bomb": {
+   "zh": "丹尼 - 俯冲轰炸",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Vindicta - Sky Strafe": {
+   "zh": "薇妲 - 空中扫射",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Abrams - Bull Rush": {
+   "zh": "亚伯兰 - 蛮牛冲锋",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Grey Talon - Air Raid": {
+   "zh": "灰爪 - 空袭",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Paradox - Carbine Swap": {
+   "zh": "悖论 - 卡宾枪互换",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Viscous - Rolling Goo": {
+   "zh": "魔液 - 粘液滚动",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Viscous - Sucker Punch": {
+   "zh": "魔液 - 突然一拳",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Bebop - Hook Dodge": {
+   "zh": "比波普 - 躲避抓钩臂",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Graves - Parry Bait": {
+   "zh": "格瑞墓 - 招架诱饵",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Baba - Threadsap Tag": {
+   "zh": "婆婆 - 丝液标记",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Billy - Chain Beatdown": {
+   "zh": "比利 - 锁链痛殴",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Baba - Granny Rampage": {
+   "zh": "婆婆 - 奶奶暴走",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Lash - Sky Slam": {
+   "zh": "劳什 - 天降猛击",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Silver - Wolf Hunt": {
+   "zh": "西尔芙 - 狼之狩猎",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Holliday - Keg Drop": {
+   "zh": "哈雷黛 - 酒桶坠落",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "McGinnis - Wall Barrage": {
+   "zh": "麦金妮 - 弹幕墙",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Bot Recording": {
    "zh": "机器人录制",
    "aliases": [],
@@ -18879,11 +20454,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Show Variance": {
-   "zh": "显示变化",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Reroll Corrupted Items": {
    "zh": "重选已异化物品",
    "aliases": [],
@@ -19109,11 +20679,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Upgrade an Ability by holding": {
-   "zh": "按住升级技能",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Power Up your Hero": {
    "zh": "提升英雄的力量",
    "aliases": [],
@@ -19164,11 +20729,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Purchase": {
-   "zh": "购买",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Close Shop": {
    "zh": "关闭商店",
    "aliases": [],
@@ -19184,18 +20744,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Hold to unlock new abilities.": {
-   "zh": "按住解锁新技能。",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Use an Ability": {
    "zh": "使用一个技能",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Hold and click to Upgrade": {
-   "zh": "按住再点击可以升级",
    "aliases": [],
    "cat": "ui"
   },
@@ -19204,23 +20754,8 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Hold Ability Points.": {
-   "zh": "按住分配技能点数。",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Unleash your Ultimate": {
    "zh": "释放你的终极技能",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Kill Troopers ( remaining)": {
-   "zh": "击倒步兵（还剩个）",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "There are enemy troopers remaining.": {
-   "zh": "还剩下个敌方步兵。",
    "aliases": [],
    "cat": "ui"
   },
@@ -19986,26 +21521,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Headed Broadway": {
-   "zh": "往百老汇走了",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Headed York": {
-   "zh": "往约克走了",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Headed Greenwich": {
-   "zh": "往格林威治走了",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Attack": {
-   "zh": "攻击",
-   "aliases": [],
-   "cat": "ui"
-  },
   "I'm Back": {
    "zh": "我回来了",
    "aliases": [],
@@ -20403,6 +21918,11 @@
    "aliases": [],
    "cat": "ui"
   },
+  "Attack": {
+   "zh": "攻击",
+   "aliases": [],
+   "cat": "ui"
+  },
   "Attack this hero": {
    "zh": "攻击这个英雄",
    "aliases": [],
@@ -20780,31 +22300,6 @@
    "aliases": [],
    "cat": "ui"
   },
-  "Press to watch matches": {
-   "zh": "按下观看比赛",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Press to see heroes": {
-   "zh": "按下浏览英雄",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Press to view voting details": {
-   "zh": "按下查看投票详情",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Press to view resources": {
-   "zh": "按下查看资源",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Press to leave Deadlock": {
-   "zh": "按下离开《异锁》",
-   "aliases": [],
-   "cat": "ui"
-  },
   "Press any key to Start": {
    "zh": "按下任意键开始游戏",
    "aliases": [],
@@ -20812,11 +22307,6 @@
   },
   "Read All About It": {
    "zh": "阅读所有相关信息",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Melee to Collect Souls": {
-   "zh": "近战攻击后收集魂魄",
    "aliases": [],
    "cat": "ui"
   },
@@ -21007,11 +22497,6 @@
   },
   "Who's next?": {
    "zh": "谁是下一个？",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "until next hero unlocks": {
-   "zh": "下个英雄开放还有",
    "aliases": [],
    "cat": "ui"
   },
@@ -21382,16 +22867,6 @@
   },
   "Bell Tower": {
    "zh": "钟楼",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Level 1 2": {
-   "zh": "1 级 2",
-   "aliases": [],
-   "cat": "ui"
-  },
-  "Level 1": {
-   "zh": "第 1 级",
    "aliases": [],
    "cat": "ui"
   },
@@ -21930,6 +23405,291 @@
   },
   "Subscription Item": {
    "zh": "订阅物品",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "December 2024": {
+   "zh": "2024年12月",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "December 2025": {
+   "zh": "2025年12月",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "2025 Holiday Challenge": {
+   "zh": "2025年假日挑战",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Holiday Challenge": {
+   "zh": "假日挑战",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Candy": {
+   "zh": "糖果",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Holiday 2024 Challenge Reward": {
+   "zh": "2024年假日挑战奖励",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Holiday 2025 Challenge Reward": {
+   "zh": "2025年假日挑战奖励",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Snowball": {
+   "zh": "雪球",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Throw Speed": {
+   "zh": "投掷速度",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Snowballs Thrown": {
+   "zh": "扔雪球次数",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Eat Candy": {
+   "zh": "吃糖果",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Turkey": {
+   "zh": "火鸡",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Stuffed": {
+   "zh": "吃饱了",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Overstuffed": {
+   "zh": "吃撑了",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Gifts from Santa 2026": {
+   "zh": "2026年圣诞老人的礼物",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Start Here": {
+   "zh": "从这里开始",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Small Present": {
+   "zh": "小礼物",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Medium Present": {
+   "zh": "中礼物",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Large Present": {
+   "zh": "大礼物",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Opened": {
+   "zh": "已打开",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Click to open": {
+   "zh": "点击打开",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Holiday 2026 Small Present Reward": {
+   "zh": "2026年假日小礼物奖励",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Holiday 2026 Medium Present Reward": {
+   "zh": "2026年假日中礼物奖励",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Holiday 2026 Large Present Reward": {
+   "zh": "2026年假日大礼物奖励",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Temporary Invulnerability": {
+   "zh": "暂时无敌",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Invulnerability Expired": {
+   "zh": "无敌已结束",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "The Zapper": {
+   "zh": "神乎其技",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "The Deadly Spirit": {
+   "zh": "魔高一丈",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Accomplished Accomplice": {
+   "zh": "拔枪相助",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Championship Box-er": {
+   "zh": "翻箱倒柜",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Shooty McShootypants": {
+   "zh": "激情四射",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "In Your Face": {
+   "zh": "平易近人",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Up Close and Personal": {
+   "zh": "不近人情",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Well Protected": {
+   "zh": "保护周全",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Resilient": {
+   "zh": "皮糙肉厚",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "None for You": {
+   "zh": "空手而归",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "First Blood": {
+   "zh": "第一滴血",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "First of Many": {
+   "zh": "一血当先",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Gunslinger": {
+   "zh": "神枪手",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Head First": {
+   "zh": "首当其冲",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Pow, Right in the Kisser": {
+   "zh": "头头是道",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "The Doctor is In": {
+   "zh": "妙手仁心",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Killer Instinct": {
+   "zh": "超强第六感",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "We're Going Streaking": {
+   "zh": "连锁反应",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Keeping Your Distance": {
+   "zh": "保持距离",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "From Downtown": {
+   "zh": "千里之外",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Talk to the Hand": {
+   "zh": "重拳出击",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Punch-Out": {
+   "zh": "拳王",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "I'm Rich": {
+   "zh": "腰缠万魄",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Filthy Neutral Scum": {
+   "zh": "野心勃勃",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Power Overwhelming": {
+   "zh": "力争上游",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Bring the Pain": {
+   "zh": "痛苦使者",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "High Urner": {
+   "zh": "应运而生",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Social Security": {
+   "zh": "十拿九稳",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Ka-Ching": {
+   "zh": "奖罚分明",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Super Troopers": {
+   "zh": "兵不厌诈",
+   "aliases": [],
+   "cat": "ui"
+  },
+  "Master at Arms": {
+   "zh": "武器大师",
    "aliases": [],
    "cat": "ui"
   }

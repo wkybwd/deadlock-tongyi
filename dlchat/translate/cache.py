@@ -15,7 +15,8 @@ class TranslationCache:
         self.misses = 0
 
     def get(self, text: str, direction: str) -> str | None:
-        key = (text.strip().lower(), direction)
+        # 短缩写区分大小写，保留词也要复原玩家原有的拼写（gg / GG）。
+        key = (text.strip(), direction)
         with self._lock:
             if key in self._data:
                 self._data.move_to_end(key)
@@ -27,7 +28,7 @@ class TranslationCache:
     def put(self, text: str, direction: str, translated: str) -> None:
         if not translated:
             return
-        key = (text.strip().lower(), direction)
+        key = (text.strip(), direction)
         with self._lock:
             self._data[key] = translated
             self._data.move_to_end(key)

@@ -30,6 +30,9 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 
+from dlchat.chat.glossary import Glossary  # noqa: E402
+from scripts.build_gamenames import build_names  # noqa: E402
+
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 CJK_SPACE_RE = re.compile(r"[\u4e00-\u9fff][ \t]+[\u4e00-\u9fff]")
 TEMPLATE_RE = re.compile(r"&[a-z]+;|[{}]|[%$]\w")
@@ -108,11 +111,14 @@ def main() -> int:
     def latin_words(value: str) -> list[str]:
         return [w for w in re.findall(r"[A-Za-z]{2,}", value)]
 
+    # 英文原文已有的键名/缩写、罗马数字不属于拼音。其他混排仍逐条报告。
     pinyin = [f"{k} -> {v!r}" for k, v in terms.items()
-              if CJK_RE.search(v.get("zh", "")) and latin_words(v["zh"])]
-    r.check("译名里混了拉丁字母（多为拼音残留）", pinyin, 20, level="WARN",
-            hint="英雄译名（麦金妮）、ID/Alt/Shift/VAC 这类界面词本来就带字母，"
-                 "只有明显超过这个量才说明是未翻译残留")
+              if CJK_RE.search(v.get("zh", "")) and any(
+                  w not in {"II", "III", "IV", "ID"} and w not in latin_words(k)
+                  and w + "s" not in latin_words(k)
+                  for w in latin_words(v["zh"]))]
+    r.check("中文译名额外混入的拉丁单词", pinyin, 0, level="WARN",
+            hint="排查本地化搜索拼音或翻译残留")
 
     print("\n整句/短语 data/phrases.json")
     phrases = load("phrases.json")
@@ -164,6 +170,36 @@ def main() -> int:
             "帕吉", "沙王", "拉比克", "悠米", "提夫林", "塞拉斯", "弗兰克"]
     bad_alias = [f"{k} -> {v}" for k, v in names.items() if any(d in k for d in dota)]
     r.check("英雄/物品别名里混进了别的游戏的词", bad_alias, 0)
+
+    expected_names = build_names(terms)
+    stale = [key for key in sorted(set(names) | set(expected_names))
+             if names.get(key) != expected_names.get(key)]
+    r.check("导出名称表与当前词库不一致", stale, 0, hint="重跑 scripts/build_gamenames.py")
+
+    print("\n运行时双向匹配")
+    g = Glossary(DATA)
+    for title, mapping, sample in (("英雄与装备", g.names, "buy {}"),
+                                   ("技能", g.abilities, "cast {}")):
+        missed = []
+        for en, zh in mapping.items():
+            prepared, _, _ = g.apply_slang(sample.format(en))
+            if (en, zh) not in g.terms_for(prepared):
+                missed.append(f"{en} -> {zh}")
+        # 同一中文名可能有多个英文显示键（如门侍），反查任一同义正式键即通过。
+        for zh in set(mapping.values()):
+            if not any(src == zh and mapping.get(dst) == zh
+                       for src, dst in g.terms_for(zh, "zh->en")):
+                missed.append(f"{zh} -> ?")
+        if not mapping:
+            missed.append(f"无{title}数据")
+        r.check(f"{title}完整名称未命中（{len(mapping)} 个英文键）", missed, 0)
+
+    missed = []
+    for word, en in g.aliases.items():
+        context = word + "没大招" if g.terms[en]["cat"] == "hero" else "买个" + word
+        if (word, en) not in g.terms_for(context, "zh->en"):
+            missed.append(f"{context} -> {en}")
+    r.check(f"明确语境下的中文别名未命中（{len(g.aliases)} 个）", missed, 0)
 
     print("\n参考基线 data/deadlock_testset*.jsonl")
     for fname in ("deadlock_testset.jsonl", "deadlock_testset_en.jsonl"):

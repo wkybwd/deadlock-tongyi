@@ -780,6 +780,16 @@ class HttpProtocolTest(_RestoringSettingsTest):
         self.assertIn('id="api_key"', body)
         self.assertIn("/api/v1/settings", body)
 
+    def test_page_blocks_saving_placeholders_until_settings_load(self):
+        _, body = self._get("/settings")
+        self.assertRegex(body, r'<button [^>]*id="save"[^>]* disabled')
+        for panel in ("engine", "chat", "appearance"):
+            self.assertRegex(body, rf'<section [^>]*id="panel-{panel}"[^>]* inert')
+        save = body.split("function saveSettings()", 1)[1].split("var payload =", 1)[0]
+        self.assertIn("if (!state.hydrated)", save)
+        self.assertIn("return;", save)
+        self.assertIn('$("save").disabled = false', body)
+
     def test_settings_page_serves_full_offline_workbench(self):
         """浏览器设置页已升级为工业级分类工作台：真下拉模型选择、密码框、气泡预览、实时诊断，且零外部 CDN。"""
         _, body = self._get("/settings")

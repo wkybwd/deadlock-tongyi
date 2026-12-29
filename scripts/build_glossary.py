@@ -5,9 +5,9 @@
 直接抽出来做术语约束，比让模型自由发挥准确得多；而且可以随游戏补丁重新生成。
 
 产出（全部落在 data/ 下）：
-  glossary.json    EN -> {zh, aliases, cat}   约 4000 条，自动生成，请勿手改
+  glossary.json    EN -> {zh, aliases, cat}   含本次读取的 Steam Build 与模块清单
   phrases.json     整句 EN -> ZH             聊天轮盘等，可直接命中、零延迟
-  templates.json   带占位符的整句（如 Attack {hero_name}），运行时做替换
+  templates.json   保留原始插槽的整句供离线检查，不作聊天直译
 
 手工维护的两份不在这里生成：slang.json（社区俚语）、keep_as_is.json（保留英文）。
 
@@ -47,17 +47,24 @@ LEGACY_LANE_PHRASES: dict[str, str] = {
     "Push Green": "推进绿路",
 }
 
-# 要抽取的本地化模块：目录名 -> 分类
+# 按优先级读取。名字先于技能、属性和 UI，避免重名时被菜单翻译覆盖。
 MODULES: dict[str, str] = {
     "citadel_gc_hero_names": "hero",
     "citadel_gc_mod_names": "item",
+    "citadel_christmas_items": "item",
     "citadel_heroes": "ability",
     "citadel_attributes": "status",
-    "citadel_mods": "item",
+    "citadel_mods": "status",
     "citadel_main": "ui",
     "citadel_gc": "ui",
-    "citadel_vdata": "ui",
+    "citadel_seasonal": "ui",
+    "accolades": "ui",
 }
+
+# 配音台词和补丁说明是整段文本，不作为术语。其余新增模块自动参与配对。
+SKIP_MODULES = {"citadel_generated_vo", "citadel_patch_notes"}
+WHEEL_RE = re.compile(r"chatwheel|ping_wheel|ping_phrase", re.I)
+TOKEN_RE = re.compile(r"\{[^}]*\}|%[sdif]")
 
 KV_RE = re.compile(r'"((?:[^"\\]|\\.)*)"\s+"((?:[^"\\]|\\.)*)"')
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
@@ -106,6 +113,8 @@ ALIAS_BLOCKLIST = {
     "不朽尸王", "刷新球", "大电锤", "回音战刃", "天堂之戟", "塞拉斯", "弗兰克",
     "骷髅王", "一枪超人", "哈基米", "帕吉", "屠夫", "沙王", "斧王", "拉比克",
     "悠米", "提夫林", "米垃圾", "血魔", "狼人", "骷髅", "剑圣", "敌法",
+    "腾讯", "高分", "昆卡", "金箍棒", "黑皇杖", "梅肯斯姆", "紫怨", "希瓦",
+    "臂章", "撒旦", "疯脸", "血精石", "隐刀", "点金手", "魔棒", "天堂", "已禁用",
 }
 # 别名里出现这些词根说明它来自别的游戏（Dota/LoL 的装备与英雄名）
 ALIAS_FOREIGN_RE = re.compile(
@@ -194,12 +203,8 @@ def clean_alias(alias: str, canonical: str) -> bool:
     """
     if not alias or alias == canonical:
         return False
-    if CJK_RE.search(canonical) and CJK_RE.search(alias):
-        # 同一个名字的另一种叫法通常共享至少一个字（"岚梦"/"岚梦"、"老七"/"柒" 这类例外由黑名单兜）
-        shared = set(alias) & set(canonical)
-        if not shared and alias not in ALIAS_BLOCKLIST:
-            return False
-    if LATIN_RE.search(alias) or any(ch.isdigit() for ch in alias):
+    # 例如“火男”和“炽焱”、“金身”和“身躯虚化”并不共享汉字。
+    if not all(CJK_RE.fullmatch(ch) for ch in alias):
         return False
     if len(alias) > 8 or alias in ALIAS_BLOCKLIST:
         return False
@@ -213,13 +218,64 @@ def cjk_tokens(text: str) -> list[str]:
     return [t for t in re.split(r"[\s,;/]+", text) if t and CJK_RE.search(t)]
 
 
-def find_pair(loc_root: Path, module: str) -> tuple[Path, Path] | None:
-    for base in (loc_root / module, loc_root):
-        en = base / f"{module}_english.txt"
-        zh = base / f"{module}_schinese.txt"
-        if en.exists() and zh.exists():
-            return en, zh
-    return None
+def english_search_aliases(name: str, search: str) -> list[str]:
+    """提取装备检索串中的缩写，保留 Ext Mag、HV Rounds 之类的完整短语。"""
+    if not search.startswith(name + " "):
+        return []
+    words = search[len(name):].split()
+    out = []
+    while words:
+        word = words.pop(0)
+        if words:
+            # 检索字段没有分隔符。连续大写或短小写词各自作缩写，
+            # 首字母大写的词组、与正式名共享末词的缩略短语保持相连。
+            next_word = words[0]
+            if (word.istitle() or (word.islower() and len(word) > 3 and next_word.islower())
+                    or (word.isupper() and next_word.istitle() and next_word in name.split())):
+                word += " " + words.pop(0)
+        out.append(word)
+    return out
+
+
+def game_metadata(game_dir: Path) -> dict[str, str]:
+    """只记录可复核的版本号，不把个人安装路径或 Steam 帐号写进玩家包。"""
+    info: dict[str, str] = {}
+    steam_inf = game_dir / "citadel" / "steam.inf"
+    if steam_inf.is_file():
+        values = dict(line.split("=", 1) for line in steam_inf.read_text(
+            encoding="utf-8-sig").splitlines() if "=" in line)
+        if values.get("appID", "1422450") != "1422450":
+            raise ValueError("该目录不是 Deadlock")
+        for key, field in (("ClientVersion", "client_version"),
+                           ("SourceRevision", "source_revision"), ("VersionDate", "version_date")):
+            if values.get(key):
+                info[field] = values[key]
+    manifest = game_dir.resolve().parent.parent.parent / "appmanifest_1422450.acf"
+    if manifest.is_file():
+        app = parse_kv(manifest)
+        if (app.get("appid") == "1422450" and app.get("buildid", "").isdigit()
+                and app.get("installdir", "").lower() == game_dir.parent.name.lower()):
+            if app.get("TargetBuildID", "0") not in ("0", app["buildid"]) or (
+                    "StateFlags" in app and not int(app["StateFlags"]) & 4):
+                raise ValueError("Steam 有尚未安装的更新，请先完成更新")
+            info["build_id"] = app["buildid"]
+    return info
+
+
+def localization_pairs(root: Path):
+    """扫描完整目录，包括 citadel_vdata/accolades 等多层子目录。"""
+    order = {name: i for i, name in enumerate(MODULES)}
+    files = sorted(root.rglob("*_english.txt"), key=lambda p: (
+        order.get(p.name.removesuffix("_english.txt"), len(order)), p.as_posix()))
+    for en in files:
+        name = en.name.removesuffix("_english.txt")
+        if name in SKIP_MODULES:
+            continue
+        zh = en.with_name(f"{name}_schinese.txt")
+        if not zh.is_file():
+            print(f"  跳过 {name}（缺少对应简中本地化）")
+            continue
+        yield name, MODULES.get(name, "ui"), en, zh
 
 
 def build(game_dir: Path) -> tuple[dict, dict, dict, dict, list[str]]:
@@ -234,21 +290,22 @@ def build(game_dir: Path) -> tuple[dict, dict, dict, dict, list[str]]:
     by_lower: dict[str, str] = {}      # 小写英文 -> 表里的键（大小写去重用）
     notes: list[str] = []              # 清洗过程的说明，最后打印出来供人工复核
 
-    for module, category in MODULES.items():
-        pair = find_pair(loc_root, module)
-        if pair is None:
-            print(f"  跳过 {module}（缺文件）")
-            continue
-        en, zh = parse_kv(pair[0]), parse_kv(pair[1])
+    for module, category, en_path, zh_path in localization_pairs(loc_root):
+        en, zh = parse_kv(en_path), parse_kv(zh_path)
+        # 技能和角色标签、装备会重名。标出有独立说明/升级文本的技能，支持双向消歧。
+        ability_keys = {k for k in en if any(k + suffix in en for suffix in (
+            "_desc", "_quip", "_t1_desc"))} if module == "citadel_heroes" else set()
 
-        # 先把 _search 里的中文别名挂到主键上（只留"像名字"的那些）
+        canonical_names = {clean_zh(zh[k]) for k in en if k in zh and not is_search_key(k)} \
+            if category in ("hero", "item") else set()
+        # 同一名字出现在别人的搜索词里时，正式名称优先（如米娜 / Pocket）。
         aliases: dict[str, list[str]] = {}
-        for key, value in en.items():
-            if not is_search_key(key) or key not in zh:
+        for key, value in zh.items():
+            if not is_search_key(key):
                 continue
             stem = strip_variant(key)
-            canonical = clean_zh(zh.get(stem, ""))
-            alias = [t for t in cjk_tokens(zh[key]) if clean_alias(t, canonical)]
+            canonical = clean_zh(zh.get(stem, zh.get(stem + ":n", "")))
+            alias = [t for t in cjk_tokens(value) if t not in canonical_names and clean_alias(t, canonical)]
             if alias:
                 aliases.setdefault(stem, []).extend(alias)
 
@@ -257,8 +314,11 @@ def build(game_dir: Path) -> tuple[dict, dict, dict, dict, list[str]]:
             if is_search_key(key) or key not in zh:
                 continue
             stem = strip_variant(key)
-            if NOISE_KEYS.search(stem):
+            if NOISE_KEYS.search(stem) or TOKEN_RE.search(en_text) or TOKEN_RE.search(zh[key]):
                 continue
+            cat = category
+            if module == "citadel_christmas_items" and key + "_search" not in en:
+                cat = "status" if not key.lower().startswith("citadel_") else "ui"
             en_clean = clean(en_text)
             zh_clean = clean_zh(zh[key])
             if not en_clean or not is_usable_zh(zh_clean):
@@ -288,7 +348,7 @@ def build(game_dir: Path) -> tuple[dict, dict, dict, dict, list[str]]:
             if len(en_clean) > 40 or len(zh_clean) > 40:
                 notes.append(f"[长度] {en_clean[:44]!r}")
                 continue
-            if len(en_clean.split()) > 5:
+            if cat not in ("hero", "item") and len(en_clean.split()) > 5:
                 continue  # 长句交给 phrases/模型，不进术语表
             if any(ch in en_clean for ch in "/"):
                 # "Level /"、"/ Souls"、"Question /" 这种是界面上的拼接片段
@@ -302,24 +362,43 @@ def build(game_dir: Path) -> tuple[dict, dict, dict, dict, list[str]]:
             existing_key = by_lower.get(dedup_key)
             existing = terms.get(existing_key) if existing_key else None
             if existing is not None:
+                if key in ability_keys:
+                    existing["ability_zh"] = zh_clean
+                    if existing["cat"] == "ability" and existing["zh"] != zh_clean:
+                        # 同一模块中的技能名优先于角色标签（Crackshot）。
+                        existing["zh"], zh_clean = zh_clean, existing["zh"]
                 # 同一英文词条多个译名：保留第一个，其余记进别名
-                if zh_clean not in existing["aliases"] and zh_clean != existing["zh"]:
-                    existing["aliases"].append(zh_clean)
+                # 不把其他类别同名的 UI 文本当作英雄或物品昵称。
+                if existing["cat"] == cat:
+                    other = {zh_clean, *aliases.get(stem, [])} - {existing["zh"]}
+                    existing["aliases"] = sorted(set(existing["aliases"]) | other)
                 continue
 
             terms[en_clean] = {
                 "zh": zh_clean,
-                "aliases": sorted(set(aliases.get(stem, [])))[:4],
-                "cat": category,
+                "aliases": sorted(set(aliases.get(stem, [])) - {zh_clean}),
+                "cat": cat,
             }
+            if key in ability_keys:
+                terms[en_clean]["ability_zh"] = zh_clean
+            if cat == "item":
+                extra = english_search_aliases(en_clean, en.get(key + "_search", ""))
+                if extra:
+                    terms[en_clean]["en_aliases"] = extra
             by_lower[dedup_key] = en_clean
             added += 1
-            # 顺带把中文译名反查英文，便于 ZH->EN 方向
-        stats[module] = added
+        stats[module] = stats.get(module, 0) + added
 
         # 聊天轮盘 / 快捷语：整句直译，运行时可零延迟命中
         for key, en_text in en.items():
-            if key not in zh or not re.search(r"chatwheel|ping_wheel|ping_phrase", key, re.I):
+            if key not in zh or is_search_key(key) or not WHEEL_RE.search(key):
+                continue
+            if TOKEN_RE.search(en_text) or TOKEN_RE.search(zh[key]):
+                # 保留原始插槽，去掉 HTML。去掉插槽的残句不能混入整句表。
+                src, dst = (re.sub(r"<[^>]+>", "", value).strip() for value in (en_text, zh[key]))
+                if (CJK_RE.search(dst) and sorted(TOKEN_RE.findall(src))
+                        == sorted(TOKEN_RE.findall(dst))):
+                    templates[src] = dst
                 continue
             en_clean = clean(en_text)
             zh_clean = clean_zh(zh[key])
@@ -331,10 +410,7 @@ def build(game_dir: Path) -> tuple[dict, dict, dict, dict, list[str]]:
                 # 玩家会看到拼音当译文，也会教模型输出拼音。
                 notes.append(f"[拼音残留] {en_clean!r} -> {zh_clean!r}")
                 continue
-            if "{" in en_text or "%" in en_text:
-                templates[en_clean] = zh_clean
-            else:
-                phrases[en_clean] = zh_clean
+            phrases[en_clean] = zh_clean
 
     for en_phrase, zh_phrase in LEGACY_LANE_PHRASES.items():
         phrases.setdefault(en_phrase, zh_phrase)
@@ -347,26 +423,34 @@ def main() -> int:
     ap.add_argument("--game", type=Path, default=DEFAULT_GAME_DIR,
                     help="Deadlock 的 game 目录")
     ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "data")
+    ap.add_argument("--expect-build", help="要求本机 Steam 清单匹配此 Build，防止误用旧版本")
     args = ap.parse_args()
 
     print(f"游戏目录: {args.game}")
+    version = game_metadata(args.game)
+    if args.expect_build and version.get("build_id") != args.expect_build:
+        ap.error(f"本机 Build {version.get('build_id', '未知')}，需要 {args.expect_build}")
     terms, phrases, templates, stats, notes = build(args.game)
+    if not all(stats.get(name) for name in ("citadel_gc_hero_names", "citadel_gc_mod_names",
+                                            "citadel_main", "citadel_heroes")):
+        ap.error("缺少核心本地化文件，不覆盖现有词库")
+    if version != game_metadata(args.game):
+        ap.error("提取期间 Steam 版本改变，请重试")
     args.out.mkdir(parents=True, exist_ok=True)
 
     meta = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "game_dir": str(args.game),
+        **version,
         "modules": stats,
         "term_count": len(terms),
+        "ability_name_count": sum("ability_zh" in item for item in terms.values()),
         "phrase_count": len(phrases),
     }
-    (args.out / "glossary.json").write_text(
-        json.dumps({"meta": meta, "terms": terms}, ensure_ascii=False, indent=1),
-        encoding="utf-8")
-    (args.out / "phrases.json").write_text(
-        json.dumps(phrases, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
-    (args.out / "templates.json").write_text(
-        json.dumps(templates, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+    for name, content in (("glossary", {"meta": meta, "terms": terms}),
+                          ("phrases", phrases), ("templates", templates)):
+        (args.out / f"{name}.json").write_text(json.dumps(
+            content, ensure_ascii=False, indent=1, sort_keys=name != "glossary"),
+            encoding="utf-8", newline="\n")
 
     print(f"\n术语 {len(terms)} 条 / 整句 {len(phrases)} 条 / 含占位符整句 {len(templates)} 条")
     for module, n in stats.items():

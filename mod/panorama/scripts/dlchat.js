@@ -27,7 +27,7 @@
 	var BRIDGE_PORT = BRIDGE_PORTS[0];
 	var BRIDGE_BASE = "http://" + BRIDGE_HOST + ":" + BRIDGE_PORT;
 	var TITLE_PREFIX = "LCT";          // 与桥页面约定：title = LCT<id><json>
-	var MOD_VERSION = "0.4.4";
+	var MOD_VERSION = "0.4.5";
 	var MOD_TAG = "tongyi-mod/" + MOD_VERSION;
 	var BATCH_MAX = 4;                 // 团战刷屏合并批量并发上限
 	var BATCH_TEXT_LIMIT = 600;        // 单批原文字符上限（防 URL 过长）
@@ -508,6 +508,7 @@
 			showOriginal: true,
 			receiveEnabled: true,
 			sendEnabled: true,
+			glossary: true,
 			trigger: "double_space"
 		}
 	};
@@ -652,6 +653,7 @@
 		if (typeof result.sendEnabled === "boolean") {
 			channel.hints.sendEnabled = result.sendEnabled;
 		}
+		if (typeof result.gloss === "boolean") channel.hints.glossary = result.gloss;
 		if (result.trigger) channel.hints.trigger = result.trigger;
 		if (typeof result.separator === "string" && result.separator) {
 			channel.hints.separator = result.separator;
@@ -1974,6 +1976,12 @@
 	// ---------------------------------------------------------------- 传输层
 	// 串行队列 + 唯一请求 id：title 是单槽通道，靠 id 前缀区分"这是谁的响应"，
 	// 迟到的旧响应因为 id 不同会被直接丢弃，不会串台。
+	// 部分带版本心跳的旧桥会在图片入口拒绝带下划线的批量操作。
+	// 图片通道已完成有限次重试，这时应按原顺序逐条重发。
+	function batchUnavailable(err) {
+		return err === "ipc_bad_op" || err === "not_found" || err === "image_load_failed";
+	}
+
 	var bus = {
 		panel: null,
 		seq: 0,
@@ -2114,8 +2122,7 @@
 				cb: function (res) {
 					// 兼容旧版桥（尚未支持 translate_batch）：自动降级为单条 translate 重排
 					var e = String((res && res.error) || "");
-					if (res && !res.ok && (e === "ipc_bad_op" || e === "not_found"
-						|| (e === "image_load_failed" && !self.bridgeVersion))) {
+					if (res && !res.ok && batchUnavailable(e)) {
 						self.batchSupported = false;
 						for (var r = grouped.length - 1; r >= 0; r--) {
 							self.queue.unshift(grouped[r]);
@@ -2347,9 +2354,7 @@
 			this.firstDone = true;
 			var err = String((result && result.error) || "");
 			var isTransportErr = /timeout|seturl|no_bridge_panel|http_failed|http_threw|image_/.test(err);
-			var isBatchFallback = (job.op === "translate_batch"
-				&& (err === "ipc_bad_op" || err === "not_found"
-					|| (err === "image_load_failed" && !this.bridgeVersion)));
+			var isBatchFallback = job.op === "translate_batch" && batchUnavailable(err);
 			if (result && (result.bv || result.bridgeVersion)) {
 				this.bridgeVersion = String(result.bv || result.bridgeVersion);
 			} else if (job.op === "health" && result && result.ok && !this.bridgeVersion) {
@@ -2357,6 +2362,8 @@
 				this.batchSupported = false;
 			}
 			if (result && typeof result.r === "number" && result.r > 0) {
+				// 术语开关或模型变更时，目标语可能不变，旧译文仍需失效。
+				if (this.settingsRev !== result.r) cacheClear();
 				this.settingsRev = result.r;
 			}
 			if (result && typeof result.keySet === "boolean") {
@@ -3719,7 +3726,7 @@
 		if (!body || !hasTranslatableChars(body)) return;    // 过滤空串与纯数字/纯符号
 		// 放宽单字非拉丁输入（如“撤  ”“上  ”“来  ”“中  ”），仅拦截单个 ASCII 字母防误触
 		if (body.length < 2 && ASCII_LETTER_RE.test(body)) return;
-		if (KEEP_SEND_RE.test(body)) return;                 // gg/wp/ok 等通用缩写不误触发
+		if (channel.hints.glossary && KEEP_SEND_RE.test(body)) return;
 		if (lastSendOutput && body === lastSendOutput) {
 			// 刚转写完的内容再次误按触发空格：直接拔掉空格，防止二次套娃翻译
 			clearTriggerSpaces(inp, trigger);

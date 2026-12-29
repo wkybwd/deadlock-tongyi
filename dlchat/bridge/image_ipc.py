@@ -34,7 +34,7 @@ Q16_STEP = 16
 Q16_PROBE_UNITS = (10, 15)  # 160x240px self-calibration target
 Q16_START_UNITS = (1, 1)    # 16x16px start acknowledgment
 ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,96}\Z", re.ASCII)
-OP_RE = re.compile(r"[a-z]+(?:/[a-z]+)?\Z", re.ASCII)
+OP_RE = re.compile(r"(?:translate_batch|[a-z]+(?:/[a-z]+)?)\Z", re.ASCII)
 
 
 class IPCError(Exception):

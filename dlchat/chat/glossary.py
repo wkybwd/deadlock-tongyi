@@ -1,9 +1,7 @@
 """术语表：官方本地化（自动生成）+ 社区俚语（手工）+ 保留英文清单。
 
-三层优先级（从高到低）：
-1. phrases.json    整句命中 -> 直接返回译文，不调用模型（零延迟、零成本）
-2. keep_as_is.json 这些词保留英文原样
-3. slang.json / glossary.json  术语约束，注入 prompt 或做替换
+整句和独立专名可以直译。其余按原文位置匹配，完整专名先于保留词和俚语，
+只在互不重叠的位置做替换或注入译名。
 """
 
 from __future__ import annotations
@@ -11,6 +9,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 from .. import paths
@@ -32,14 +32,83 @@ _TERM_STOPLIST = {
 }
 
 
-def _contains_word(text: str, term: str) -> bool:
+def contains_word(text: str, term: str) -> bool:
     """按词边界匹配（避免 miss 命中 missing 之类的误伤）。"""
     if not term:
         return False
     if re.search(r"[\u4e00-\u9fff]", term):
         return term in text
-    pattern = r"(?<![A-Za-z])" + re.escape(term) + r"(?![A-Za-z])"
-    return re.search(pattern, text, re.I) is not None
+    pattern = r"(?<![A-Za-z0-9_])" + re.escape(term.translate(_PUNCT)) + r"(?![A-Za-z0-9_])"
+    return re.search(pattern, text.translate(_PUNCT), re.I) is not None
+
+
+def name_aliases(terms: dict[str, dict]) -> dict[str, str]:
+    """中文别名 -> 唯一的英文名字。重名只用于检索，正式中文名不能被别名覆盖。"""
+    names = {en: item for en, item in terms.items() if item.get("cat") in ("hero", "item")}
+    canonical = {v["zh"] for v in names.values()}
+    canonical.update(v["ability_zh"] for v in terms.values() if v.get("ability_zh"))
+    choices: dict[str, set[str]] = defaultdict(set)
+    for en, item in names.items():
+        for alias in item.get("aliases", []):
+            if alias and alias not in canonical:
+                choices[alias].add(en)
+    return {word: next(iter(keys)) for word, keys in choices.items() if len(keys) == 1}
+
+
+@dataclass(frozen=True)
+class _Match:
+    start: int
+    end: int
+    src: str
+    dst: str
+    kind: str
+
+
+_EN_START = re.compile(r"(?<![a-z0-9_])(?:[a-z]+|[-+](?=[a-z0-9]))")
+_EN_END = re.compile("[a-z0-9_]")
+_PUNCT = str.maketrans("’‘‐‑–", "''---")
+_EN_NORMALIZE = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZÉ’‘‐‑–", "abcdefghijklmnopqrstuvwxyzé''---")
+_ZH_HERO_CONTEXT = re.compile(r"没大|有大|开大|残血|绕后|不见|消失|抓|杀|帮|对面|我方|队友|打野|出装|大招")
+_ZH_BUY_CONTEXT = re.compile(r"买|出装|出了|装备|合成|卖|升级")
+_COMMON_ITEM_ALIASES = {"近战", "高速", "弹匣", "魔力", "干扰", "扰动", "突击", "净化"}
+_URN_DELIVERY = re.compile(r"(?:护送|运送|送|运|交)(?:一下|完|个|下|这个|那个|了)?(?:魂瓮|灵瓮|瓮)")
+_BUY_CONTEXT = re.compile(r"\b(?:buy|bought|sell|sold|build|get|rush|equip|item|shop|upgrade|has)\b")
+_ABILITY_CONTEXT = re.compile(r"\b(?:ability|skill|cast|casts|casting|cooldown|level up)\b")
+
+
+def _select_spans(matches: list[_Match]) -> list[_Match]:
+    """同一位置只取完整词，另一处独立出现的短词仍可命中。"""
+    occupied: set[int] = set()
+    out: list[_Match] = []
+    for match in sorted(matches, key=lambda m: (
+            m.kind not in ("name", "ability", "alias", "abbrev", "detail"), m.start - m.end, m.start)):
+        span = range(match.start, match.end)
+        if occupied.isdisjoint(span):
+            out.append(match)
+            occupied.update(span)
+    return sorted(out, key=lambda m: m.start)
+
+
+def _name_in_context(text: str, start: int, end: int, name: str) -> bool:
+    """对容易和日常用法混淆的专名，只排除明确的普通词语境。"""
+    before, after = text[:start].rstrip(), text[end:].lstrip()
+    if name == "seven":
+        if re.match(r"(?:seconds?|secs?|s|minutes?|mins?|hours?|days?|times?|kills?|"
+                    r"players?|people|souls?|items?|left|hundred|thousand|more|of|vs|versus)\b", after):
+            return False
+        if re.search(r"\b(?:have|has|got|in|after|about|around|only|six|vs|versus)$", before) and not after:
+            return False
+    if name == "pocket" and (re.search(r"\b(?:my|your|his|her|in the)$", before)
+                             or re.match(r"(?:money|change|watch)\b", after)):
+        return False
+    if name == "silver" and (re.match(r"(?:rank|medal|lining|tier|coin|bullet|[0-9])\b", after)
+                             or re.search(r"\b(?:rank|gold or|gold and)$", before)):
+        return False
+    if name == "ivy" and before.endswith("poison"):
+        return False
+    if name == "haze" and re.search(r"\b(?:weather|fog|in a|through the|thick)$", before):
+        return False
+    return True
 
 
 class Glossary:
@@ -62,7 +131,15 @@ class Glossary:
             if isinstance(k, str) and k.strip()
         }
 
-        # 反向索引：中文 -> 英文（中译英方向用），先到先得
+        # 正式专名优先。同名排序键 Doorman 不应覆盖 The Doorman。
+        self.names = {en: v["zh"] for en, v in self.terms.items() if v.get("cat") in ("hero", "item")}
+        self.abilities = {en: v["ability_zh"] for en, v in self.terms.items() if v.get("ability_zh")}
+        self.aliases = name_aliases(self.terms)
+        self._names_en = {en.lower().translate(_PUNCT): zh
+                          for en, zh in {**self.abilities, **self.names}.items()}
+        self._names_zh: dict[str, str] = {}
+        for en, zh in [*self.names.items(), *self.abilities.items()]:
+            self._names_zh.setdefault(zh, en)
         self._zh_index: dict[str, str] = {}
         for en, item in self.terms.items():
             self._zh_index.setdefault(item["zh"], en)
@@ -85,12 +162,7 @@ class Glossary:
             en = v.get("en")
             if isinstance(en, str) and en:
                 self.zh_terms[k] = en
-        self._zh_terms_sorted = sorted(self.zh_terms.items(), key=lambda kv: -len(kv[0]))
-
-        # 术语按长度倒序，替换时优先长词（"mid boss" 先于 "mid"）
-        self._slang_sorted = sorted(self.slang.items(), key=lambda kv: -len(kv[0]))
-        self._terms_sorted = sorted(self.terms.items(), key=lambda kv: -len(kv[0]))
-        self._keep_re = self._compile_keep()
+        self._build_indexes()
         # 中->英整句直译：手写的中文常用语命中就直接返回，不叫模型（否则模型会瞎翻，
         # 例如 "别送了" 被翻成 "skip urn"）。这条优先于反向术语表。
         self.phrases_zh: dict[str, str] = {
@@ -155,11 +227,119 @@ class Glossary:
         logger.info("术语表: %d 术语 / %d 整句 / %d 俚语 / %d 保留词",
                     len(self.terms), len(self.phrases), len(self.slang), len(self.keep))
 
-    def _compile_keep(self) -> re.Pattern | None:
-        if not self.keep:
-            return None
-        parts = sorted((re.escape(w) for w in self.keep), key=len, reverse=True)
-        return re.compile(r"(?<![A-Za-z])(" + "|".join(parts) + r")(?![A-Za-z])", re.I)
+    def _build_indexes(self) -> None:
+        # 只枚举这一句里出现的首词或首字。避免每句创建四千多个正则并重排中文索引。
+        by_key: dict[str, tuple[str, str, str]] = {}
+        abbreviations: dict[str, set[str]] = defaultdict(set)
+        for en, item in self.terms.items():
+            kind = "detail" if item.get("cat") in ("ability", "status") else "term"
+            if en in self.names:
+                kind = "name"
+            elif en in self.abilities:
+                kind = "ability"
+            if not self._is_noise_term(en):
+                by_key[en.lower().translate(_PUNCT)] = (en, item["zh"], kind)
+            for alias in item.get("en_aliases", []):
+                abbreviations[alias].add(en)
+        for en, zh in self.slang.items():
+            by_key[en.lower().translate(_PUNCT)] = (en, zh, "slang")
+        for en in self.keep:
+            by_key[en.lower()] = (en, en, "keep")
+        for alias, choices in abbreviations.items():
+            key = alias.lower()
+            if len(choices) != 1 or key in _TERM_STOPLIST or key in self._en_block:
+                continue
+            # TB/WS 等重名缩写只在词库页展示，保留词和现有完整词始终优先。
+            by_key.setdefault(key, (alias, self.names[next(iter(choices))], "abbrev"))
+        self._en_index: dict[str, list[tuple[str, str, str, str]]] = defaultdict(list)
+        for key, (src, dst, kind) in by_key.items():
+            first = _EN_START.match(key)
+            if first:
+                self._en_index[first.group()].append((key, src, dst, kind))
+
+        # 正名 > 人工审校 > 无歧义别名 > 普通反向索引。
+        zh_map = {}
+        for zh, en in self._zh_index.items():
+            if self._zh_allowed(zh):
+                category = self.terms.get(en, {}).get("cat")
+                zh_map[zh] = (en, "detail" if category in ("ability", "status") else "term")
+        zh_map.update({zh: (en, "alias") for zh, en in self.aliases.items() if zh not in self._zh_block})
+        zh_map.update({zh: (en, "curated") for zh, en in self.zh_terms.items()
+                       if self._zh_allowed(zh, curated=True)})
+        zh_map.update({zh: (en, "ability" if self.abilities.get(en) == zh else "name")
+                       for zh, en in self._names_zh.items()})
+        self._zh_by_first: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+        for zh, (en, kind) in zh_map.items():
+            if zh:
+                self._zh_by_first[zh[0]].append((zh, en, kind))
+
+    def _english_matches(self, text: str) -> list[_Match]:
+        # 只折叠 ASCII 大小写，避免 İ 等字符 lower() 扩展后把后续原文下标挤偏。
+        norm = text.translate(_EN_NORMALIZE)
+        matches = []
+        for first in _EN_START.finditer(norm):
+            start = first.start()
+            for key, src, dst, kind in self._en_index.get(first.group(), ()):
+                end = start + len(key)
+                if not norm.startswith(key, start) or _EN_END.match(norm, end):
+                    continue
+                if kind == "name" and not _name_in_context(norm, start, end, key):
+                    continue
+                if kind == "abbrev" and (not _BUY_CONTEXT.search(norm)
+                                         or (len(src) <= 3 and text[start:end] != src)):
+                    continue
+                if kind == "name" and src in self.abilities and _ABILITY_CONTEXT.search(norm):
+                    # 同名技能和装备（如 Grit）默认保留装备义，明确谈技能时切换。
+                    dst, kind = self.abilities[src], "ability"
+                matches.append(_Match(start, end, src, dst, kind))
+        return _select_spans(matches)
+
+    def _chinese_matches(self, text: str) -> list[_Match]:
+        matches = [_Match(m.start(), m.end(), m.group(), "deliver the urn", "curated")
+                   for m in _URN_DELIVERY.finditer(text)]
+        for start, ch in enumerate(text):
+            for zh, en, kind in self._zh_by_first.get(ch, ()):
+                if not text.startswith(zh, start):
+                    continue
+                end = start + len(zh)
+                if (zh == "机器人" and zh in self.aliases and not text[:start].endswith("大")
+                        and re.match(r"没大|有大|开大|绕后|出装|勾|钩", text[end:])):
+                    en, kind = self.aliases[zh], "alias"
+                if kind == "alias":
+                    item = self.terms[en]["cat"] == "item"
+                    if item and (len(zh) == 1 or zh in _COMMON_ITEM_ALIASES) and not _ZH_BUY_CONTEXT.search(text):
+                        continue
+                    if not item and len(zh) == 1 and not _ZH_HERO_CONTEXT.search(text):
+                        continue
+                    if zh == "七" and re.match(r"[十百千万秒分钟个次人级点]", text[end:]):
+                        continue
+                if zh == "口袋" and (text[:start].endswith("的") or text[end:].startswith(("里", "中"))):
+                    continue
+                if zh == "我的" and text[end:end + 1].isalpha():
+                    continue
+                if zh in ("送", "送了") and (
+                        text[max(0, start - 1):start] in {"传", "发", "护", "运", "赠", "接"}
+                        or re.match(r"货|给|信|达|[他她你我]|(?:个|份)?礼物", text[end:])):
+                    continue
+                matches.append(_Match(start, end, zh, en, kind))
+        return _select_spans(matches)
+
+    def exact_name(self, text: str, direction: str) -> str | None:
+        """先查完整专名，再忽略句尾语气标点。Grand Finale! 的感叹号属于技能名。"""
+        raw = text.strip()
+        if direction in ("en->zh", "out->zh"):
+            key = raw.lower().translate(_PUNCT)
+            return self._names_en.get(key) or self._names_en.get(key.rstrip(".!。！"))
+        if direction in ("zh->en", "in->en"):
+            if raw in self._names_zh:
+                return self._names_zh[raw]
+            key = raw.rstrip(".!。！")
+            if key in self._names_zh:
+                return self._names_zh[key]
+            if (len(key) > 1 and key not in self.zh_terms and key not in self._zh_block
+                    and key not in _COMMON_ITEM_ALIASES):
+                return self.aliases.get(key)
+        return None
 
     # ---- 查询 ----
 
@@ -175,9 +355,7 @@ class Glossary:
         return None
 
     def keep_tokens(self, text: str) -> list[str]:
-        if self._keep_re is None:
-            return []
-        return sorted({m.group(0) for m in self._keep_re.finditer(text)})
+        return sorted({text[m.start:m.end] for m in self._english_matches(text) if m.kind == "keep"})
 
     @property
     def phrase_keys(self) -> set[str]:
@@ -194,61 +372,27 @@ class Glossary:
 
     def terms_for(self, text: str, direction: str = "en->zh",
                   limit: int = 12) -> list[tuple[str, str]]:
-        """找出文本里命中的术语，返回 [(原文词, 译名)]。"""
-        found: list[tuple[str, str]] = []
+        """只为实际命中且未重叠的词提供提示。专名优先占用提示额度。"""
+        if limit <= 0:
+            return []
+        tgt = direction.partition("->")[2].lower() or "zh"
+        if tgt.startswith("zh") and not direction.startswith("zh->"):
+            matches = self._english_matches(text)
+        elif not tgt.startswith("zh") and (direction.startswith("zh->") or re.search(r"[\u4e00-\u9fff]", text)):
+            matches = self._chinese_matches(text)
+        else:
+            return []
+        result: list[tuple[str, str]] = []
         seen: set[str] = set()
-        tgt = direction.split("->", 1)[1] if "->" in (direction or "") else "zh"
-        tgt_is_zh = tgt.lower().startswith("zh")
-        has_cjk = bool(re.search(r"[\u4e00-\u9fff]", text))
-        if direction.startswith("en") or (tgt_is_zh and not has_cjk):
-            for en, zh in self._slang_sorted:
-                if en.lower() in seen:
-                    continue
-                if _contains_word(text, en):
-                    found.append((en, zh))
-                    seen.add(en.lower())
-                if len(found) >= limit:
-                    return found
-            for en, item in self._terms_sorted:
-                if en.lower() in seen or len(found) >= limit:
-                    continue
-                if self._is_noise_term(en):
-                    continue
-                if _contains_word(text, en):
-                    found.append((en, item["zh"]))
-                    seen.add(en.lower())
-        elif (direction.startswith("zh->") or has_cjk) and not tgt_is_zh:
-            # 中文 -> 外语：先用**人工审校词条**（长短优先，允许单字：送=feed），
-            # 再用兜底反向索引。
-            # ⚠️ 兜底那一层只认长度 ≥2 的中文词条：单字的（上=Up、秒=seconds、我=me）
-            # 会污染提示词（实测 "他残血，上" 被注入 "上=Up"，译文变成 "he's low, Up"）。
-            # 审校层为什么可以放开：这些词是我们按 Deadlock 语境逐条确认过的，
-            # 「送」在这种语境里就是 feed，不是 send。
-            seen_en: set[str] = set()
-            matched_zh: list[str] = []
-            for zh, en in self._zh_terms_sorted:
-                if len(found) >= limit:
-                    return found
-                if (not self._zh_allowed(zh, curated=True)
-                        or zh not in text or en.lower() in seen_en):
-                    continue
-                # 长词已命中就跳过它的子串：「越塔=dive」命中后不该再塞「塔=guardian」
-                if any(zh in longer for longer in matched_zh):
-                    continue
-                found.append((zh, en))
-                matched_zh.append(zh)
-                seen_en.add(en.lower())
-            # ⚠️ 这里绝对不能把循环变量叫 en：外层 `en` 已经被上面的循环用掉了，
-            # 覆盖它会让 en.lower() 读到**别的东西**（实测：去重比对失效，
-            # 「魂瓮要没了」和「魂瓮」一起进提示词）。
-            for zh2, en2 in sorted(self._zh_index.items(), key=lambda kv: -len(kv[0])):
-                if len(found) >= limit:
-                    break
-                if (len(zh2) >= 2 and self._zh_allowed(zh2) and zh2 in text
-                        and en2.lower() not in seen_en):
-                    found.append((zh2, en2))
-                    seen_en.add(en2.lower())
-        return found
+        for m in sorted(matches, key=lambda m: (
+                m.kind not in ("name", "ability", "alias", "abbrev"), m.kind == "term")):
+            if m.kind == "keep" or m.src.lower() in seen:
+                continue
+            result.append((m.src, m.dst))
+            seen.add(m.src.lower())
+            if len(result) >= limit:
+                break
+        return result
 
     def _zh_allowed(self, zh: str, curated: bool = False) -> bool:
         """中->英方向：这个中文术语允不允许被注入提示词。
@@ -264,37 +408,61 @@ class Glossary:
             return False
         return len(zh) >= 2 or curated
 
+    def localize_names(self, text: str, direction: str,
+                       hints: list[tuple[str, str]]) -> str:
+        """只替换模型原样留下、且本句确实提示过的专名。不猜测或补写遗漏内容。"""
+        if direction in ("en->zh", "out->zh"):
+            matches = self._english_matches(text)
+            names = {src: dst for src, dst in hints
+                     if dst in (self.names.get(src), self.abilities.get(src))}
+        elif direction in ("zh->en", "in->en"):
+            matches = self._chinese_matches(text)
+            names = {src: dst for src, dst in hints
+                     if dst in (self._names_zh.get(src), self.aliases.get(src))}
+        else:
+            return text
+        # 使用原文消歧后的译名。译文可能已把 cast 翻成「施放」，不能在译文里改回装备义。
+        for m in reversed(matches):
+            if m.src in names:
+                text = text[:m.start] + names[m.src] + text[m.end:]
+        return text
+
     def apply_slang(self, text: str) -> tuple[str, dict[str, str], list[tuple[str, str]]]:
-        """把命中的俚语替换成中文（英->中方向译前锁定术语）。
-
-        返回 ``(替换后的文本, {占位符: 原词}, [(英文原词, 中文)])``。
-
-        第三个返回值是**替换账本**：这些词在正文里已经被换成中文了，模型看到的
-        是"他残血 dive him"这种中英混杂的句子。以前不把账本交出去，导致
-        `terms_for()` 在改写后的文本上再也找不到原来的英文词 —— 结果是
-        **最该锁术语的短句（push mid and get urn）一条 TERMS 都没拿到**，
-        模型只能自由发挥。现在由调用方把它作为"已预先译好"的提示交给模型。
-        """
+        """只改写未被完整专名占用的原文区间，不在替换结果上继续做子串替换。"""
         stash: dict[str, str] = {}
-        hints: list[tuple[str, str]] = []
-        out = text
-        if self._keep_re is not None:
-            def _stash(m: re.Match) -> str:
-                token = m.group(0)
-                key = f"\u2981{len(stash)}\u2981"
-                stash[key] = token
-                return key
+        locked: dict[str, str] = {}
+        pieces: list[str] = []
+        cursor = 0
+        marker = 0
+        matches = self._english_matches(text)
+        has_hero = any(m.kind == "name" and self.terms[m.src]["cat"] == "hero" for m in matches)
+        for m in matches:
+            if m.kind not in ("keep", "slang"):
+                continue
+            pieces.append(text[cursor:m.start])
+            cursor = m.end
+            if m.kind == "keep":
+                # 隔离的数字占位符容易被小模型当成击杀数。用字母标签，避开玩家原文。
+                while True:
+                    suffix = chr(65 + marker % 26) * (1 + marker // 26)
+                    key = f"<KEEP_{suffix}>"
+                    marker += 1
+                    if key not in text:
+                        break
+                stash[key] = text[m.start:m.end]
+                pieces.append(key)
+            else:
+                dst = "不见了" if has_hero and m.src in ("miss", "missing") else m.dst
+                pieces.append(dst)
+                locked[m.src] = dst
+        pieces.append(text[cursor:])
+        return "".join(pieces), stash, list(locked.items())
 
-            out = self._keep_re.sub(_stash, out)
-        for en, zh in self._slang_sorted:
-            pattern = re.compile(r"(?<![A-Za-z])" + re.escape(en) + r"(?![A-Za-z])", re.I)
-            new, count = pattern.subn(zh, out)
-            if count and en.lower() != zh.lower():
-                # 按长度倒序（_slang_sorted 已经排好）→ "mid boss" 记成一条，
-                # 不会再补一条 "mid=中路" 把长词的意思顶掉
-                hints.append((en, zh))
-            out = new
-        return out, stash, hints
+    @staticmethod
+    def has_untranslated_words(text: str, stash: dict[str, str]) -> bool:
+        for marker in stash:
+            text = text.replace(marker, "")
+        return bool(re.search(r"[A-Za-z]", text))
 
     @staticmethod
     def restore(text: str, stash: dict[str, str]) -> str:
@@ -303,11 +471,10 @@ class Glossary:
         return text
 
     def reverse_slang(self, text: str) -> str:
-        """中->英方向：把中文术语替换回英文，保证对面看得懂。"""
+        """供离线调用者复用同一套匹配规则。"""
         out = text
-        for zh, en in sorted(self._zh_index.items(), key=lambda kv: -len(kv[0])):
-            if zh and zh in out:
-                out = out.replace(zh, f" {en} ")
+        for match in reversed(self._chinese_matches(text)):
+            out = out[:match.start] + " " + match.dst + " " + out[match.end:]
         return re.sub(r"\s{2,}", " ", out).strip()
 
     def _is_noise_term(self, term: str) -> bool:
@@ -317,16 +484,20 @@ class Glossary:
           1. 停用词表：本地化文件里有 "You=我"、"They're=他们" 这种代词条目；
           2. 黑名单（data/en_term_blocklist.json）：键本身就是日常英语词 ——
              "their shrine is down" 注入 Down=下、"nice fight" 注入 Fight=进攻；
-          3. 含撇号的键一律丢：本地化里的缩写形式基本都是语法词，不是术语
-             （实测 "They're"、"Don't" 都在表里）；
+          3. 排除撇号缩写，保留正式专名和多词技能名；
           4. 长度/符号碎片：实测出现过 "s=秒"（因为 he's）、"+ DPS and +m radius"。
         """
         t = term.strip().lower().rstrip("'’")
         if not t:
             return True
+        if t.translate(_PUNCT) in self._names_en:
+            return False
         if t in self._en_block:
             return True
-        if "'" in term or "’" in term:
+        cat = self.terms.get(term, {}).get("cat")
+        if cat in ("ability", "status") and re.match(r"^[-+](?:\d+%? )?[a-z]", t):
+            return False
+        if ("'" in term or "’" in term) and not (cat in ("ability", "status") and " " in t):
             return True
         if t in _TERM_STOPLIST:
             return True
@@ -336,7 +507,7 @@ class Glossary:
         # 只有 2 个字符且不是常见游戏词（hp/ap/cd 这类由 slang 负责）
         if len(t) == 2 and t.isalpha() and t not in {"hp", "mp", "ap", "ad", "cd", "tp"}:
             return True
-        # 数字/符号开头的碎片（"+ DPS and +m radius"、"-Bullet Resist"）
+        # 其他数字/符号开头的碎片（"+ DPS and +m radius" 等）
         if not t[0].isalpha():
             return True
         return False

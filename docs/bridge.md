@@ -114,7 +114,10 @@ curl -X POST http://127.0.0.1:8791/api/v1/translate -H "Content-Type: applicatio
 | `/bridge` | GET | 隐藏面板页面（内容由 `bridge_page()` 生成） |
 | `/settings` | GET | **配 API Key 的网页**（只有这一个输入框）；游戏没开也能用 |
 | `/api/v1/health` | GET | mod 用它判断"桥是否在运行"，并展示**当前生效来源**（`deepseek:deepseek-flash`）与 `keySet` |
-| `/api/v1/gamenames` | GET | 英雄/物品名表（mod 启动时同步，用于名称保护） |
+| `/api/v1/gamenames` | GET | 导出英雄和物品名对照，聊天翻译由桥内的 Glossary 直接匹配 |
+| `/api/v1/glossary` | GET | 按分类、中英文和搜索别名检索。响应中的 `meta.build_id` 来自提取时的 Steam 安装清单 |
+| `/api/v1/translate_batch` | POST | 支持 `texts` 加共享方向或按条指定 `items`。游戏图片通道使用同名操作，结果与请求顺序一致 |
+| `/api/v1/settings/test` | POST | `method` 区分直译、词典处理、缓存、跳过或调用模型。仅当次实际提示出现在 `terms` 和 `locked`。中英目标返回 `matchedTerms` 和 `missingTerms`，只核对字面出现情况。回译使用本次译文 |
 | `/api/v1/translate` | POST/GET | `{text, sourceLanguage, targetLanguage}` → `{ok, translation, detectedLanguage, truncated?}` |
 | `/api/v1/test` | POST | 面板的「测试」按钮 |
 | `/api/v1/config` | GET/POST | 面板读写配置（本桥只读展示，不含密钥） |

@@ -48,11 +48,11 @@
   "kind": "phrase"
  },
  "开团": {
-  "en": "initiate",
+  "en": "engage",
   "kind": "slang"
  },
  "别开团": {
-  "en": "don't initiate",
+  "en": "don't engage",
   "kind": "phrase"
  },
  "抓人": {
@@ -120,11 +120,11 @@
   "kind": "phrase"
  },
  "小心": {
-  "en": "care",
+  "en": "watch out",
   "kind": "phrase"
  },
  "小心绕后": {
-  "en": "care, they're flanking",
+  "en": "watch out for a flank",
   "kind": "phrase"
  },
  "敌人消失": {
@@ -133,6 +133,14 @@
  },
  "对面不见了": {
   "en": "enemy missing",
+  "kind": "phrase"
+ },
+ "送魂瓮": {
+  "en": "deliver the urn",
+  "kind": "phrase"
+ },
+ "送灵瓮": {
+  "en": "deliver the urn",
   "kind": "phrase"
  },
  "魂瓮": {

@@ -436,6 +436,12 @@ class _OfflineApp:
         return {"ok": True, "translation": "你好，世界🌍", "echo": text,
                 "source": source, "target": target}
 
+    def translate_batch(self, items, compact=False):
+        return {"ok": True, "compact": compact, "results": [
+            self.translate(row["text"], row["sourceLanguage"], row["targetLanguage"])
+            for row in items
+        ]}
+
     def test(self):
         return {"ok": True, "translation": "测试"}
 
@@ -548,6 +554,7 @@ class ImageHTTPTest(unittest.TestCase):
         cases = [
             ("health", {}), ("config", {}), ("gamenames", {}), ("test", {}),
             ("translate", {"text": "same dispatch", "sourceLanguage": "en", "targetLanguage": "zh"}),
+            ("translate_batch", {"texts": ["Warden", "Guardian Ward"], "compact": True}),
             ("settings", {"view": "compact"}), ("settings", {"recv": False}),
             ("settings/test", {"text": "example"}), ("models", {"provider": "d"}),
             ("log", {"op": "read", "since": 123, "limit": 4}),
@@ -634,19 +641,8 @@ class ImageHTTPTest(unittest.TestCase):
         self.assertEqual(result, {"ok": False, "error": "internal_error"})
         self.assertNotIn("exception-with-secret-content", "\n".join(logs.output))
 
-    def test_q16_resolution_independent_roundtrip_and_validation(self):
-        status, _, body = self.request("/ipc/probe.png?fmt=q16")
-        self.assertEqual((status, png_size(body)), (200, (160, 240)))
-
-        # Verify all 256 byte values round-trip cleanly through q16_png_dims
-        for b in range(256):
-            w, h = q16_png_dims(b)
-            self.assertEqual(w % Q16_STEP, 0)
-            self.assertEqual(h % Q16_STEP, 0)
-            decoded = ((w // Q16_STEP - 1) << 4) | (h // Q16_STEP - 1)
-            self.assertEqual(decoded, b)
-
-        q = urllib.parse.urlencode({"id": "q16-job", "op": "translate", "d": json.dumps({"text": "2K/4K 全分辨率"}), "fmt": "q16"})
+    def _q16_result(self, request_id, op, payload):
+        q = urllib.parse.urlencode({"id": request_id, "op": op, "d": json.dumps(payload), "fmt": "q16"})
         status, _, body = self.request("/ipc/start.png?" + q)
         self.assertEqual((status, png_size(body)), (200, (16, 16)))
 
@@ -655,7 +651,7 @@ class ImageHTTPTest(unittest.TestCase):
         total = HEADER_SIZE
         idx = 0
         while len(wire) < total:
-            status, _, body = self.request(f"/ipc/read.png?id=q16-job&part={idx}&fmt=q16&nonce=q-{idx}")
+            status, _, body = self.request(f"/ipc/read.png?id={request_id}&part={idx}&fmt=q16&nonce=q-{idx}")
             if status == 425:
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.01)
@@ -666,7 +662,28 @@ class ImageHTTPTest(unittest.TestCase):
             if len(wire) == HEADER_SIZE:
                 total += int.from_bytes(wire[4:6], "little")
             idx += 1
-        decoded = decode_frame(bytes(wire))
+        return decode_frame(bytes(wire))
+
+    def test_q16_panorama_batch_preserves_order_and_shared_route(self):
+        payload = {"texts": ["Haze", "Guardian Ward", "Toxic Bullets"], "compact": True,
+                   "sourceLanguage": "auto", "targetLanguage": "incoming"}
+        decoded = self._q16_result("q16-batch", "translate_batch", payload)["result"]
+        self.assertTrue(decoded["ok"] and decoded["compact"])
+        self.assertEqual([item["echo"] for item in decoded["results"]], payload["texts"])
+        self.assertTrue(all(item["target"] == "incoming" for item in decoded["results"]))
+
+    def test_q16_resolution_independent_roundtrip_and_validation(self):
+        status, _, body = self.request("/ipc/probe.png?fmt=q16")
+        self.assertEqual((status, png_size(body)), (200, (160, 240)))
+
+        for b in range(256):
+            w, h = q16_png_dims(b)
+            self.assertEqual(w % Q16_STEP, 0)
+            self.assertEqual(h % Q16_STEP, 0)
+            decoded = ((w // Q16_STEP - 1) << 4) | (h // Q16_STEP - 1)
+            self.assertEqual(decoded, b)
+
+        decoded = self._q16_result("q16-job", "translate", {"text": "2K/4K 全分辨率"})
         self.assertEqual(decoded["result"]["translation"], "你好，世界🌍")
         self.assertEqual(decoded["result"]["echo"], "2K/4K 全分辨率")
 
